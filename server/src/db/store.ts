@@ -212,6 +212,18 @@ export interface RecommendationWeightsConfig {
   discoveryPopularity?: number;
 }
 
+export interface PersistedPlaybackSessionRecord {
+  userId: string;
+  currentSong: Record<string, any> | null;
+  queue: Array<Record<string, any>>;
+  queueIndex: number;
+  playbackPositionSec: number;
+  isShuffle: boolean;
+  repeatMode: 'OFF' | 'ALL' | 'ONE';
+  playedCycleIds: string[];
+  updatedAt: string;
+}
+
 export interface DailyMixRecord {
   id: string;
   userId: string;
@@ -238,6 +250,9 @@ class InMemorySyncStore {
   impressions: RecommendationImpressionRecord[] = [];
   dailyMixes: Map<string, DailyMixRecord[]> = new Map(); // userId -> DailyMixRecord[]
   userSongStats: Map<string, Map<string, SongListeningStat>> = new Map(); // userId -> (songId -> SongListeningStat)
+  deletedSongIds: Set<string> = new Set();
+  persistedPlaybackSessions: Map<string, PersistedPlaybackSessionRecord> = new Map();
+  userCyclePlayedIds: Map<string, Set<string>> = new Map();
 
   private historyIdCounter = 1;
   private eventIdCounter = 1;
@@ -320,6 +335,17 @@ class InMemorySyncStore {
         if (typeof parsed.eventIdCounter === 'number') {
           this.eventIdCounter = parsed.eventIdCounter;
         }
+        if (parsed.deletedSongIds && Array.isArray(parsed.deletedSongIds)) {
+          this.deletedSongIds = new Set(parsed.deletedSongIds);
+        }
+        if (parsed.persistedPlaybackSessions && Array.isArray(parsed.persistedPlaybackSessions)) {
+          this.persistedPlaybackSessions = new Map(parsed.persistedPlaybackSessions);
+        }
+        if (parsed.userCyclePlayedIds && Array.isArray(parsed.userCyclePlayedIds)) {
+          this.userCyclePlayedIds = new Map(
+            parsed.userCyclePlayedIds.map(([uid, ids]: [string, string[]]) => [uid, new Set(ids)])
+          );
+        }
       }
     } catch (err) {
       console.warn('[SyncStore] Note: Could not load syncwave_store.json:', err);
@@ -351,7 +377,10 @@ class InMemorySyncStore {
             Array.from(v.entries())
           ]),
           historyIdCounter: this.historyIdCounter,
-          eventIdCounter: this.eventIdCounter
+          eventIdCounter: this.eventIdCounter,
+          deletedSongIds: Array.from(this.deletedSongIds),
+          persistedPlaybackSessions: Array.from(this.persistedPlaybackSessions.entries()),
+          userCyclePlayedIds: Array.from(this.userCyclePlayedIds.entries()).map(([k, v]) => [k, Array.from(v)])
         };
         fs.writeFileSync(this.diskFilePath, JSON.stringify(data), 'utf-8');
       } catch (err) {
@@ -407,7 +436,7 @@ class InMemorySyncStore {
   seedCatalogTracks(tracks: SongMetadata[]): void {
     if (!Array.isArray(tracks)) return;
     for (const track of tracks) {
-      if (track && track.id) {
+      if (track && track.id && !this.deletedSongIds.has(track.id)) {
         this.songs.set(track.id, track);
       }
     }
@@ -605,12 +634,14 @@ class InMemorySyncStore {
   }
 
   saveSong(song: SongMetadata): SongMetadata {
+    this.deletedSongIds.delete(song.id);
     this.songs.set(song.id, song);
     return song;
   }
 
   deleteSong(id: string): boolean {
     const existed = this.songs.delete(id);
+    this.deletedSongIds.add(id);
     // Remove from all playlists
     for (const [plId, pl] of this.playlists.entries()) {
       if (pl.songIds.includes(id)) {
@@ -629,7 +660,16 @@ class InMemorySyncStore {
     for (const userStats of this.userSongStats.values()) {
       userStats.delete(id);
     }
+    this.persistToDisk();
     return existed;
+  }
+
+  isSongDeleted(id: string): boolean {
+    return this.deletedSongIds.has(id);
+  }
+
+  getDeletedSongIds(): Set<string> {
+    return new Set(this.deletedSongIds);
   }
 
   searchSongs(query: string): SongMetadata[] {
@@ -806,31 +846,36 @@ class InMemorySyncStore {
     const now = record.playedAt || new Date().toISOString();
     const nowMs = new Date(now).getTime();
 
-    // Deduplication (Requirement 1): If an in-progress play record for the same user and song was logged within 3 seconds,
-    // update the duration and completion status instead of creating duplicate records from re-renders or duplicate event listeners
-    const recentDuplicate = this.playHistory.find(
+    // Deduplication: If an in-progress (!completed) play record for the same user and song was logged
+    // recently (within 10 minutes), upgrade that record's duration and completion status instead of inserting
+    // a second row when the track finishes playing.
+    const recentUncompleted = this.playHistory.find(
       (h) =>
         h.userId === record.userId &&
         h.songId === record.songId &&
         !h.completed &&
-        !record.completed &&
-        Math.abs(new Date(h.playedAt).getTime() - nowMs) < 3000
+        Math.abs(nowMs - new Date(h.playedAt).getTime()) < 10 * 60 * 1000
     );
 
-    if (recentDuplicate) {
-      recentDuplicate.durationListenedMs = Math.max(
-        recentDuplicate.durationListenedMs,
+    if (recentUncompleted) {
+      recentUncompleted.durationListenedMs = Math.max(
+        recentUncompleted.durationListenedMs,
         record.durationListenedMs
       );
-      if (record.completed) recentDuplicate.completed = true;
-      if (record.musicDirector && !recentDuplicate.musicDirector) {
-        recentDuplicate.musicDirector = record.musicDirector;
+      if (record.completed) {
+        recentUncompleted.completed = true;
+        recentUncompleted.playedAt = now;
       }
-      if (record.language && !recentDuplicate.language) {
-        recentDuplicate.language = record.language;
+      if (record.musicDirector && !recentUncompleted.musicDirector) {
+        recentUncompleted.musicDirector = record.musicDirector;
       }
+      if (record.language && !recentUncompleted.language) {
+        recentUncompleted.language = record.language;
+      }
+      this.markCycleSongPlayed(record.userId, record.songId);
+      this.bumpUserStateVersion(record.userId);
       this.persistToDisk();
-      return recentDuplicate;
+      return recentUncompleted;
     }
 
     const fullRecord: PlayHistoryRecord = {
@@ -843,8 +888,44 @@ class InMemorySyncStore {
     if (this.playHistory.length > 1000) {
       this.playHistory.length = 1000;
     }
+    this.markCycleSongPlayed(record.userId, record.songId);
+    this.bumpUserStateVersion(record.userId);
     this.persistToDisk();
     return fullRecord;
+  }
+
+  markCycleSongPlayed(userId: string, songId: string): void {
+    if (!userId || !songId) return;
+    let set = this.userCyclePlayedIds.get(userId);
+    if (!set) {
+      set = new Set();
+      this.userCyclePlayedIds.set(userId, set);
+    }
+    set.add(songId);
+  }
+
+  getUserCyclePlayedIds(userId: string): string[] {
+    return Array.from(this.userCyclePlayedIds.get(userId) || []);
+  }
+
+  resetUserCyclePlayedIds(userId: string, keepSongIds: string[] = []): void {
+    this.userCyclePlayedIds.set(userId, new Set(keepSongIds.filter(Boolean)));
+    this.bumpUserStateVersion(userId);
+    this.persistToDisk();
+  }
+
+  savePersistedPlaybackSession(session: PersistedPlaybackSessionRecord): PersistedPlaybackSessionRecord {
+    const clean: PersistedPlaybackSessionRecord = {
+      ...session,
+      updatedAt: session.updatedAt || new Date().toISOString()
+    };
+    this.persistedPlaybackSessions.set(session.userId, clean);
+    this.persistToDisk();
+    return clean;
+  }
+
+  getPersistedPlaybackSession(userId: string): PersistedPlaybackSessionRecord | null {
+    return this.persistedPlaybackSessions.get(userId) || null;
   }
 
   getUserPlayHistory(userId: string, limit = 50): PlayHistoryRecord[] {
@@ -853,6 +934,9 @@ class InMemorySyncStore {
 
   clearUserPlayHistory(userId: string): void {
     this.playHistory = this.playHistory.filter(h => h.userId !== userId);
+    this.userCyclePlayedIds.delete(userId);
+    this.bumpUserStateVersion(userId);
+    this.persistToDisk();
   }
 
   // Settings
@@ -1046,8 +1130,23 @@ class InMemorySyncStore {
     );
   }
 
-  // Listening Events
+    // Listening Events
   recordListeningEvent(event: Omit<ListeningEventRecord, 'id' | 'timestamp'>): ListeningEventRecord {
+    const nowMs = Date.now();
+    // Prevent duplicate concurrent events for identical song + type within 3 seconds
+    const duplicate = this.listeningEvents.find(
+      (e) =>
+        e.userId === event.userId &&
+        e.songId === event.songId &&
+        e.eventType === event.eventType &&
+        nowMs - new Date(e.timestamp).getTime() < 3000
+    );
+    if (duplicate) {
+      duplicate.durationPlayedSec = Math.max(duplicate.durationPlayedSec, event.durationPlayedSec);
+      this.persistToDisk();
+      return duplicate;
+    }
+
     const fullEvent: ListeningEventRecord = {
       ...event,
       id: this.eventIdCounter++,
@@ -1057,6 +1156,9 @@ class InMemorySyncStore {
     // Bounded in-memory cap to prevent memory leaks
     if (this.listeningEvents.length > 2000) {
       this.listeningEvents.length = 2000;
+    }
+    if (event.eventType === 'PLAY' || event.eventType === 'COMPLETE' || event.eventType === 'REPLAY') {
+      this.markCycleSongPlayed(event.userId, event.songId);
     }
     this.bumpUserStateVersion(event.userId);
     this.persistToDisk();

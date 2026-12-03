@@ -53,6 +53,100 @@ function deterministicSeedHash(input: string): number {
   return hash >>> 0;
 }
 
+export function getCanonicalTrackKey(track: {
+  title?: string;
+  artist?: string;
+  composer?: string;
+  videoId?: string;
+}): string {
+  const normTitle = (track.title || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, '')
+    .replace(/[^a-z0-9\u0900-\u0FFF]/g, '');
+  const creator = normalizeArtistToken(track.composer || track.artist || '');
+  if (normTitle && creator) return `${normTitle}::${creator}`;
+  if (normTitle) return normTitle;
+  return (track.videoId || '').trim();
+}
+
+export function deduplicateTracks<T extends { id: string; title?: string; artist?: string; composer?: string; videoId?: string }>(
+  tracks: T[],
+  excludeIds?: Set<string>,
+  excludeCanonicals?: Set<string>
+): T[] {
+  const seenIds = new Set<string>(excludeIds ? Array.from(excludeIds) : []);
+  const seenVideoIds = new Set<string>();
+  const seenCanonicals = new Set<string>(excludeCanonicals ? Array.from(excludeCanonicals) : []);
+  const out: T[] = [];
+
+  for (const track of tracks) {
+    if (!track || !track.id) continue;
+    const id = track.id.trim();
+    if (!id || seenIds.has(id)) continue;
+
+    const vid = (track.videoId || '').trim();
+    if (vid && seenVideoIds.has(vid)) continue;
+
+    const canonical = getCanonicalTrackKey(track);
+    if (canonical && seenCanonicals.has(canonical)) continue;
+
+    seenIds.add(id);
+    if (vid) seenVideoIds.add(vid);
+    if (canonical) seenCanonicals.add(canonical);
+    out.push(track);
+  }
+
+  return out;
+}
+
+function fisherYatesShuffle<T>(items: T[]): T[] {
+  const arr = items.slice();
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function spreadArtistsAndAlbums<T extends { composer?: string; artist?: string; album?: string; movieName?: string }>(
+  tracks: T[]
+): T[] {
+  if (tracks.length <= 2) return tracks.slice();
+  const remaining = tracks.slice();
+  const arranged: T[] = [];
+
+  while (remaining.length > 0) {
+    const prev = arranged[arranged.length - 1];
+    const prevArtist = prev ? normalizeArtistToken(prev.composer || prev.artist) : '';
+    const prevAlbum = prev ? (prev.movieName || prev.album || '').toLowerCase().trim() : '';
+
+    let pickIdx = remaining.findIndex((cand) => {
+      const art = normalizeArtistToken(cand.composer || cand.artist);
+      const alb = (cand.movieName || cand.album || '').toLowerCase().trim();
+      return (!prevArtist || art !== prevArtist) && (!prevAlbum || alb !== prevAlbum);
+    });
+
+    if (pickIdx === -1 && prevArtist) {
+      pickIdx = remaining.findIndex((cand) => normalizeArtistToken(cand.composer || cand.artist) !== prevArtist);
+    }
+    if (pickIdx === -1) pickIdx = 0;
+
+    arranged.push(remaining.splice(pickIdx, 1)[0]);
+  }
+
+  return arranged;
+}
+
+export interface AutoQueueResult {
+  tracks: UnifiedTrack[];
+  totalEligibleCount: number;
+  excludedCount: number;
+  remainingUnplayedCount: number;
+  libraryExhausted: boolean;
+  cycleReset: boolean;
+  message?: string;
+}
+
 interface MoodDefinitionSpec {
   id: string;
   mood: string;
@@ -504,11 +598,13 @@ export class RecommendationEngineService {
    */
   public static getMasterCatalog(): UnifiedTrack[] {
     const catalog: UnifiedTrack[] = [];
+    const deletedIds = syncStore.getDeletedSongIds();
 
     // 1. Ingest all tracks from known movies
     for (const movie of KNOWN_INDIAN_MOVIES) {
       movie.trackTitles.forEach((title, idx) => {
         const id = `track_${movie.movieName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${idx + 1}`;
+        if (deletedIds.has(id)) return;
         const singers = movie.leadSingers;
         const singerStr = singers.join(', ');
         const versionType = IndianCinemaHelper.classifyVersion(title, singerStr);
@@ -572,10 +668,10 @@ export class RecommendationEngineService {
       });
     }
 
-    // 2. Ingest in-memory seeded songs (skipping tracks already in catalog)
+    // 2. Ingest in-memory seeded songs (skipping tracks already in catalog or deleted)
     const existingIds = new Set<string>(catalog.map((t) => t.id));
     for (const song of syncStore.getSongs()) {
-      if (existingIds.has(song.id)) continue;
+      if (existingIds.has(song.id) || deletedIds.has(song.id)) continue;
       existingIds.add(song.id);
       const songLang = song.language || song.languages?.[0] || (song.id.startsWith('sync_seed') ? 'English' : undefined);
       catalog.push({
@@ -842,21 +938,25 @@ export class RecommendationEngineService {
       singerWeights.set(art, (singerWeights.get(art) || 0) + weight);
     }
 
-    // Filter out hidden tracks, ensure track is playable, and strictly enforce user's selected languages.
-    // Pre-filtering: Songs with missing language metadata or outside user's selected languages are strictly excluded.
-    const availableTracks = masterCatalog.filter(
-      (t) =>
-        !hiddenSet.has(t.id) &&
-        Boolean(t.videoId || t.fullAudioUrl || t.previewUrl || t.isPlayableDirectly) &&
-        isSongLanguageEligible(t, activeLanguages) &&
-        !hiddenArtists.has(normalizeArtistToken(t.artist)) &&
-        !hiddenArtists.has(normalizeArtistToken(t.composer))
+    // Filter out hidden tracks, deleted tracks, ensure track is playable, deduplicate by canonical identity,
+    // and strictly enforce user's selected languages.
+    const availableTracks = deduplicateTracks(
+      masterCatalog.filter(
+        (t) =>
+          !hiddenSet.has(t.id) &&
+          !syncStore.isSongDeleted(t.id) &&
+          Boolean(t.videoId || t.fullAudioUrl || t.previewUrl || t.isPlayableDirectly) &&
+          isSongLanguageEligible(t, activeLanguages) &&
+          !hiddenArtists.has(normalizeArtistToken(t.artist)) &&
+          !hiddenArtists.has(normalizeArtistToken(t.composer))
+      )
     );
 
-    // Track recently played song IDs for anti-repetition balancing
-    const recentlyPlayedIds = new Set<string>(
-      playHistory.slice(0, 5).map((ph) => ph.songId)
-    );
+    // Track recently played song IDs for anti-repetition balancing across sections
+    const recentlyPlayedIds = new Set<string>([
+      ...playHistory.slice(0, 15).map((ph) => ph.songId),
+      ...syncStore.getUserCyclePlayedIds(userId)
+    ]);
 
     // Track recently impressed song IDs for freshness & discovery promotion
     const now = Date.now();
@@ -1019,6 +1119,11 @@ export class RecommendationEngineService {
       // Normalization (Score scaled to 0-100)
       let score = applicableWeight > 0 ? (totalWeightedScore / applicableWeight) * 100 : 50;
 
+      // Freshness penalty for recently played tracks (unless heavily replayed or explicitly favorited)
+      if (recentlyPlayedIds.has(track.id) && !stat?.isFavorite && (stat?.replayCount || 0) < 3) {
+        score = Math.max(5, score - 22);
+      }
+
       // Explicit fine-tuning feedback: MORE_LIKE_THIS / LESS_LIKE_THIS
       const trId = track.id.toLowerCase();
       if (moreLikeThisSet.has(trId) || moreLikeThisSet.has(trackArtistLower) || moreLikeThisSet.has(composerLower)) {
@@ -1085,25 +1190,33 @@ export class RecommendationEngineService {
     }
     continueListening = continueListening.slice(0, 6);
 
-    // Diversity-balanced Made For You list (Anti-monopoly: max 2 songs per artist in top slots)
-    const diversifiedMadeForYou: UnifiedTrack[] = [];
+    // Diversity-balanced Made For You list (Anti-monopoly: max 2 songs per artist in top slots, no duplicates)
+    const rawMadeForYou: UnifiedTrack[] = [];
     const overflowTracks: UnifiedTrack[] = [];
     const composerCount = new Map<string, number>();
+    const seenInputIds = new Set<string>();
     for (const item of scoredTracks) {
+      if (seenInputIds.has(item.track.id)) continue;
+      seenInputIds.add(item.track.id);
       const compKey = normalizeArtistToken(item.track.composer || item.track.artist);
       const count = composerCount.get(compKey) || 0;
       if (count < 2) {
-        diversifiedMadeForYou.push(item.track);
+        rawMadeForYou.push(item.track);
         composerCount.set(compKey, count + 1);
       } else {
         overflowTracks.push(item.track);
       }
-      if (diversifiedMadeForYou.length >= 16) break;
+      if (rawMadeForYou.length >= 16) break;
     }
+    const addedToMadeForYou = new Set(rawMadeForYou.map((t) => t.id));
     for (const extra of overflowTracks) {
-      if (diversifiedMadeForYou.length >= 18) break;
-      diversifiedMadeForYou.push(extra);
+      if (rawMadeForYou.length >= 18) break;
+      if (!addedToMadeForYou.has(extra.id)) {
+        addedToMadeForYou.add(extra.id);
+        rawMadeForYou.push(extra);
+      }
     }
+    const diversifiedMadeForYou = spreadArtistsAndAlbums(deduplicateTracks(rawMadeForYou));
 
     // Record impressions for top recommendations to maintain freshness in future cycles
     if (!isGuest) {
@@ -1111,10 +1224,10 @@ export class RecommendationEngineService {
         syncStore.recordImpression(userId, track.id, 'madeForYou');
       }
     }
-    for (const extra of overflowTracks) {
-      if (diversifiedMadeForYou.length >= 18) break;
-      diversifiedMadeForYou.push(extra);
-    }
+
+    // Track cross-section uniqueness so discovery carousels don't repeat the same tracks over and over
+    const featuredIds = new Set(diversifiedMadeForYou.map((t) => t.id));
+    const featuredCanonicals = new Set(diversifiedMadeForYou.map((t) => getCanonicalTrackKey(t)));
 
     // 3. Made For You / Recommended For You
     const recommendedForYou = diversifiedMadeForYou;
@@ -1374,21 +1487,22 @@ export class RecommendationEngineService {
       const seedSingers = new Set(seedReferenceTracks.flatMap((t) => (t.singers || []).map((s) => normalizeArtistToken(s))));
       const seedIds = new Set(seedReferenceTracks.map((t) => t.id));
 
-      similarSongs = availableTracks
-        .map((track) => {
-          let sim = 0;
-          if (seedMovies.has(track.movieName)) sim += 35;
-          if (seedComposers.has(normalizeArtistToken(track.composer || track.artist))) sim += 25;
-          if (track.singers?.some((s) => seedSingers.has(normalizeArtistToken(s)))) sim += 20;
-          if (track.language && activeLanguages.some((l) => eq(l, track.language))) sim += 15;
-          if (seed) sim += (deterministicSeedHash(`sim:${track.id}:${seed}`) % 7) - 3;
-          // Prefer similar tracks not identical to top recentlyPlayed slots
-          if (seedIds.has(track.id)) sim -= 8;
-          return { track, sim };
-        })
-        .sort((a, b) => b.sim - a.sim)
-        .map((s) => s.track)
-        .slice(0, 16);
+        similarSongs = deduplicateTracks(
+          availableTracks
+            .map((track) => {
+              let sim = 0;
+              if (seedMovies.has(track.movieName)) sim += 35;
+              if (seedComposers.has(normalizeArtistToken(track.composer || track.artist))) sim += 25;
+              if (track.singers?.some((s) => seedSingers.has(normalizeArtistToken(s)))) sim += 20;
+              if (track.language && activeLanguages.some((l) => eq(l, track.language))) sim += 15;
+              if (seed) sim += (deterministicSeedHash(`sim:${track.id}:${seed}`) % 7) - 3;
+              // Exclude/penalize recently played seeds so similar recommendations stay fresh
+              if (seedIds.has(track.id) || recentlyPlayedIds.has(track.id)) sim -= 30;
+              return { track, sim };
+            })
+            .sort((a, b) => b.sim - a.sim)
+            .map((s) => s.track)
+        ).slice(0, 16);
     }
 
     // Popular Songs (popular hits across selected artists & chartbusters)
@@ -1427,15 +1541,32 @@ export class RecommendationEngineService {
       .filter((t) => (t.releaseYear && t.releaseYear >= 2022) || t.title.includes('Badass') || t.title.includes('Illuminati') || t.title.includes('Chaleya'))
       .slice(0, 12);
 
-    // 9. Discover New Music (Anti-fatigue discovery injection with similar musical styles outside overplayed artists)
+    // 9. Discover New Music (Anti-fatigue discovery injection excluding recently played and featured top picks)
     const unplayedCandidates = scoredTracks
       .map((s) => s.track)
-      .filter((t) => !songStatMap.has(t.id) && !recentlyPlayed.some((rp) => rp.id === t.id));
-    const discoverPool = unplayedCandidates.filter(
+      .filter(
+        (t) =>
+          !songStatMap.has(t.id) &&
+          !recentlyPlayedIds.has(t.id) &&
+          !recentlyPlayed.some((rp) => rp.id === t.id)
+      );
+    const freshDiscoverCandidates = unplayedCandidates.filter(
+      (t) => !featuredIds.has(t.id) && !featuredCanonicals.has(getCanonicalTrackKey(t))
+    );
+    const nonDirectorDiscoverPool = (freshDiscoverCandidates.length >= 4 ? freshDiscoverCandidates : unplayedCandidates).filter(
       (t) => !targetDirectors.slice(0, 3).some((d) => artistMatches(t.composer, d))
     );
-    const discoverNewMusic = (discoverPool.length >= 6 ? discoverPool : unplayedCandidates.length > 0 ? unplayedCandidates : availableTracks.slice().reverse())
-      .slice(0, 16);
+    const discoverBasePool =
+      nonDirectorDiscoverPool.length >= 4
+        ? nonDirectorDiscoverPool
+        : freshDiscoverCandidates.length > 0
+          ? freshDiscoverCandidates
+          : unplayedCandidates.length > 0
+            ? unplayedCandidates
+            : availableTracks.filter((t) => !featuredIds.has(t.id));
+    const discoverNewMusic = spreadArtistsAndAlbums(
+      deduplicateTracks(discoverBasePool.length > 0 ? discoverBasePool : availableTracks.slice().reverse())
+    ).slice(0, 16);
 
     // 10. Movie Soundtracks
     const movieSoundtracks: MovieSoundtrack[] = KNOWN_INDIAN_MOVIES.filter((m) =>
@@ -1560,12 +1691,27 @@ export class RecommendationEngineService {
     // 14. Your Most Played Artists
     const mostPlayedArtists = favouriteArtists;
 
-    // 15. Songs You May Like
-    const topMadeForYouIds = new Set(madeForYou.slice(0, 6).map((t) => t.id));
-    const songsYouMayLike = scoredTracks
+    // 15. Songs You May Like (strictly deduplicated against Made For You & recently played)
+    const unfeaturedUnplayed = scoredTracks
       .map((s) => s.track)
-      .filter((t) => !topMadeForYouIds.has(t.id))
-      .slice(0, 16);
+      .filter(
+        (t) =>
+          !featuredIds.has(t.id) &&
+          !featuredCanonicals.has(getCanonicalTrackKey(t)) &&
+          !recentlyPlayedIds.has(t.id)
+      );
+    const nonMadeForYouFallback = scoredTracks
+      .map((s) => s.track)
+      .filter((t) => !featuredIds.has(t.id));
+    const songsYouMayLike = spreadArtistsAndAlbums(
+      deduplicateTracks(
+        unfeaturedUnplayed.length > 0
+          ? unfeaturedUnplayed
+          : nonMadeForYouFallback.length > 0
+            ? nonMadeForYouFallback
+            : availableTracks
+      )
+    ).slice(0, 16);
 
     // Daily Mixes (strictly empty in guest mode)
     const dailyMixes = isGuest ? [] : this.generateDailyMixes(
@@ -2070,6 +2216,12 @@ export class RecommendationEngineService {
   static getSimilarSongs(songId: string, limit = 8, userId?: string): UnifiedTrack[] {
     const catalog = this.getMasterCatalog();
     const ref = catalog.find((t) => t.id === songId);
+    const recentIds = userId
+      ? new Set([
+          ...syncStore.getUserPlayHistory(userId, 20).map((ph) => ph.songId),
+          ...syncStore.getUserCyclePlayedIds(userId)
+        ])
+      : new Set<string>();
 
     let userLangs: string[] = [];
     if (userId) {
@@ -2078,10 +2230,11 @@ export class RecommendationEngineService {
     }
 
     if (!ref) {
-      if (userLangs.length > 0) {
-        return catalog.filter((t) => isSongLanguageEligible(t, userLangs)).slice(0, limit);
-      }
-      return catalog.slice(0, limit);
+      const basePool = userLangs.length > 0
+        ? catalog.filter((t) => isSongLanguageEligible(t, userLangs))
+        : catalog;
+      const unplayed = basePool.filter((t) => !recentIds.has(t.id));
+      return deduplicateTracks(unplayed.length >= limit ? unplayed : basePool).slice(0, limit);
     }
 
     const refLang = normalizeLanguageToken(ref.language);
@@ -2089,9 +2242,13 @@ export class RecommendationEngineService {
       ? userLangs
       : (refLang ? [refLang] : []);
 
-    const candidates = catalog.filter((t) =>
-      t.id !== ref.id &&
-      (candidateLangs.length === 0 || isSongLanguageEligible(t, candidateLangs))
+    const refCanonical = getCanonicalTrackKey(ref);
+    const candidates = deduplicateTracks(
+      catalog.filter((t) =>
+        t.id !== ref.id &&
+        getCanonicalTrackKey(t) !== refCanonical &&
+        (candidateLangs.length === 0 || isSongLanguageEligible(t, candidateLangs))
+      )
     );
 
     const scored = candidates.map((track) => {
@@ -2105,11 +2262,14 @@ export class RecommendationEngineService {
       if (track.movieName && ref.movieName && eq(track.movieName, ref.movieName)) {
         score += 30;
       }
+      if (recentIds.has(track.id)) {
+        score -= 35;
+      }
       return { track, score };
     });
 
     scored.sort((a, b) => b.score - a.score);
-    return scored.slice(0, limit).map((s) => s.track);
+    return spreadArtistsAndAlbums(scored.map((s) => s.track)).slice(0, limit);
   }
 
   /**
@@ -2134,18 +2294,79 @@ export class RecommendationEngineService {
       mood?: string;
       excludeIds?: string[];
       limit?: number;
+      allowCycleReset?: boolean;
+      isShuffle?: boolean;
+      remoteHistoryIds?: string[];
     }
   ): UnifiedTrack[] {
+    return this.getAutoQueuePlan(userId, options).tracks;
+  }
+
+  static async getAutoQueuePlanWithRemoteHistory(
+    userId: string,
+    options: {
+      songId?: string;
+      songTitle?: string;
+      artist?: string;
+      director?: string;
+      language?: string;
+      languages?: string[];
+      genre?: string;
+      mood?: string;
+      excludeIds?: string[];
+      limit?: number;
+      allowCycleReset?: boolean;
+      isShuffle?: boolean;
+    }
+  ): Promise<AutoQueueResult> {
+    let remoteHistoryIds: string[] = [];
+    if (userId && userId !== 'guest_default_user' && userId !== 'guest_user') {
+      try {
+        const [{ history }, events] = await Promise.all([
+          SupabaseHistoryService.getUserPlayHistory(userId, 200),
+          SupabaseHistoryService.getUserListeningEvents(userId, 200)
+        ]);
+        const playedFromEvents = events
+          .filter((e) => e.eventType === 'COMPLETE' || (e.eventType === 'PLAY' && e.durationPlayedSec >= 5))
+          .map((e) => e.songId);
+        remoteHistoryIds = Array.from(new Set([...history.map((h) => h.songId), ...playedFromEvents]));
+      } catch {
+        // Fallback cleanly to local syncStore history
+      }
+    }
+    return this.getAutoQueuePlan(userId, { ...options, remoteHistoryIds });
+  }
+
+  static getAutoQueuePlan(
+    userId: string,
+    options: {
+      songId?: string;
+      songTitle?: string;
+      artist?: string;
+      director?: string;
+      language?: string;
+      languages?: string[];
+      genre?: string;
+      mood?: string;
+      excludeIds?: string[];
+      limit?: number;
+      allowCycleReset?: boolean;
+      isShuffle?: boolean;
+      remoteHistoryIds?: string[];
+    }
+  ): AutoQueueResult {
     const catalog = this.getMasterCatalog();
     const limit = options.limit !== undefined ? Math.max(1, Math.min(options.limit, 30)) : 20;
-    const excludeSet = new Set<string>((options.excludeIds || []).map((id) => id.trim()));
-    if (options.songId) excludeSet.add(options.songId.trim());
+    const queueExcludeSet = new Set<string>(
+      (options.excludeIds || []).map((id) => id.trim()).filter(Boolean)
+    );
+    if (options.songId) queueExcludeSet.add(options.songId.trim());
 
     // Exclude disliked, hidden, and not-interested items
     const feedbacks = syncStore.getUserFeedback(userId);
     feedbacks.forEach((f) => {
       if (f.feedbackType === 'HIDE' || f.feedbackType === 'DISLIKE' || f.feedbackType === 'NOT_INTERESTED') {
-        excludeSet.add(f.targetId);
+        queueExcludeSet.add(f.targetId);
       }
     });
 
@@ -2174,13 +2395,6 @@ export class RecommendationEngineService {
     const artistInCatalog = options.artist
       ? ARTISTS_CATALOG.find((a) => matchesAny(a.name, options.artist))
       : undefined;
-
-    const targetLang = (
-      options.language ||
-      ref?.language ||
-      artistInCatalog?.languages?.[0] ||
-      ''
-    ).trim().toLowerCase();
 
     const targetComposer = (
       options.director ||
@@ -2229,17 +2443,31 @@ export class RecommendationEngineService {
         } else if (userId && userId.toLowerCase().includes('telugu')) {
           userLangs = ['Telugu'];
         } else if (!isGuest) {
-          // Authenticated registered user with no selected languages -> require onboarding prompt, do not leak cross-language tracks
-          return [];
+          return {
+            tracks: [],
+            totalEligibleCount: 0,
+            excludedCount: queueExcludeSet.size,
+            remainingUnplayedCount: 0,
+            libraryExhausted: false,
+            cycleReset: false
+          };
         } else {
-          // Safe fallback for unclassified guest playback: supply tracks from available catalog languages so music never stops
           userLangs = ['English', 'Tamil', 'Hindi', 'Telugu'];
         }
       }
     }
 
     if (userLangs.length === 0) {
-      if (!isGuest) return [];
+      if (!isGuest) {
+        return {
+          tracks: [],
+          totalEligibleCount: 0,
+          excludedCount: queueExcludeSet.size,
+          remainingUnplayedCount: 0,
+          libraryExhausted: false,
+          cycleReset: false
+        };
+      }
       userLangs = ['English', 'Tamil', 'Hindi', 'Telugu'];
     }
 
@@ -2258,56 +2486,127 @@ export class RecommendationEngineService {
       (preferences.favouriteArtists || []).map((a) => a.toLowerCase().trim())
     );
 
-    // 3. Filter candidates strictly by user's selected languages AND excludeSet.
-    // Songs without valid language metadata or outside user's selected languages are strictly excluded!
-    const eligibleTracks = catalog.filter((t) => {
-      if (excludeSet.has(t.id)) return false;
-      return isSongLanguageEligible(t, userLangs);
-    });
+    // 3. Collect strictly eligible, unique, available tracks matching selected languages
+    const uniqueEligibleTracks = deduplicateTracks(
+      catalog.filter((t) => {
+        if (syncStore.isSongDeleted(t.id)) return false;
+        if (!Boolean(t.videoId || t.fullAudioUrl || t.previewUrl || t.isPlayableDirectly)) return false;
+        return isSongLanguageEligible(t, userLangs);
+      })
+    );
 
-    if (eligibleTracks.length === 0) {
-      console.log(
-        `[RecommendationEngine] No eligible songs available in user's selected languages (${userLangs.join(', ')}). Returning empty auto-queue.`
-      );
-      return [];
+    const totalEligibleCount = uniqueEligibleTracks.length;
+    if (totalEligibleCount === 0) {
+      return {
+        tracks: [],
+        totalEligibleCount: 0,
+        excludedCount: queueExcludeSet.size,
+        remainingUnplayedCount: 0,
+        libraryExhausted: true,
+        cycleReset: false,
+        message: `No eligible songs available in your selected languages (${userLangs.join(', ')}).`
+      };
     }
 
-    // If targetLang is among user's eligible languages, prioritize tracks matching targetLang
-    let candidates = eligibleTracks;
-    if (normTargetLang && userLangs.includes(normTargetLang)) {
-      const targetLangTracks = eligibleTracks.filter((t) => normalizeLanguageToken(t.language) === normTargetLang);
-      if (targetLangTracks.length >= limit) {
-        candidates = targetLangTracks;
-      } else {
-        const otherTracks = eligibleTracks.filter((t) => normalizeLanguageToken(t.language) !== normTargetLang);
-        candidates = [...targetLangTracks, ...otherTracks];
+    // Build canonical exclude set for items in queue/currently playing/disliked
+    const queueCanonicalExclude = new Set<string>();
+    const queueVideoExclude = new Set<string>();
+    for (const exId of queueExcludeSet) {
+      const found = catalog.find((t) => t.id === exId);
+      if (found) {
+        const cKey = getCanonicalTrackKey(found);
+        if (cKey) queueCanonicalExclude.add(cKey);
+        if (found.videoId) queueVideoExclude.add(found.videoId);
+      }
+    }
+    if (ref) {
+      const refCanon = getCanonicalTrackKey(ref);
+      if (refCanon) queueCanonicalExclude.add(refCanon);
+      if (ref.videoId) queueVideoExclude.add(ref.videoId);
+    }
+
+    const notInQueue = uniqueEligibleTracks.filter((t) => {
+      if (queueExcludeSet.has(t.id)) return false;
+      if (t.videoId && queueVideoExclude.has(t.videoId)) return false;
+      const cKey = getCanonicalTrackKey(t);
+      if (cKey && queueCanonicalExclude.has(cKey)) return false;
+      return true;
+    });
+
+    if (notInQueue.length === 0) {
+      return {
+        tracks: [],
+        totalEligibleCount,
+        excludedCount: totalEligibleCount,
+        remainingUnplayedCount: 0,
+        libraryExhausted: true,
+        cycleReset: false,
+        message: 'All eligible songs are currently in your queue or playing right now.'
+      };
+    }
+
+    // 4. Exclude recently played songs from play history & current cycle
+    const historyPlayedIds = new Set<string>([
+      ...syncStore.getUserPlayHistory(userId, 200).map((ph) => ph.songId),
+      ...syncStore.getUserCyclePlayedIds(userId),
+      ...(options.remoteHistoryIds || [])
+    ]);
+
+    const historyCanonicals = new Set<string>();
+    for (const hpId of historyPlayedIds) {
+      const found = catalog.find((t) => t.id === hpId);
+      if (found) {
+        const cKey = getCanonicalTrackKey(found);
+        if (cKey) historyCanonicals.add(cKey);
       }
     }
 
-    console.log(
-      `[RecommendationEngine] Auto-queue generation started for "${options.songTitle || options.songId || 'unknown'}" by "${options.artist || 'Unknown'}" (Target Lang: "${normTargetLang || 'any'}", Composer: "${targetComposer || 'any'}")`
-    );
-    console.log(
-      `[RecommendationEngine] Total candidates available: ${candidates.length}, Excluded IDs: ${excludeSet.size}`
-    );
+    const unplayedEligible = notInQueue.filter((t) => {
+      if (historyPlayedIds.has(t.id)) return false;
+      const cKey = getCanonicalTrackKey(t);
+      if (cKey && historyCanonicals.has(cKey)) return false;
+      return true;
+    });
 
-    // 4. Score candidates strictly according to Recommendation Priority:
-    // 1. Songs by the same artist / singers
-    // 2. Songs by the same music director / composer
-    // 3. Songs from the same language
-    // 4. Songs from the same movie or album
-    // 5. Songs with similar genres and moods
-    // 6. User taste profile and listening history (replays/favorites boosted, skips penalized)
+    let cycleReset = false;
+    let poolAfterHistory = unplayedEligible;
+
+    if (poolAfterHistory.length === 0) {
+      if (options.allowCycleReset) {
+        syncStore.resetUserCyclePlayedIds(userId, Array.from(queueExcludeSet));
+        poolAfterHistory = notInQueue;
+        cycleReset = true;
+      } else {
+        return {
+          tracks: [],
+          totalEligibleCount,
+          excludedCount: queueExcludeSet.size + historyPlayedIds.size,
+          remainingUnplayedCount: 0,
+          libraryExhausted: true,
+          cycleReset: false,
+          message:
+            'You have played all available eligible songs in this cycle. Start a fresh cycle to replay shuffled tracks.'
+        };
+      }
+    }
+
+    // Prioritize target language tracks within userLangs when sufficient unplayed tracks remain
+    let candidates = poolAfterHistory;
+    if (normTargetLang && userLangs.includes(normTargetLang)) {
+      const targetLangTracks = poolAfterHistory.filter((t) => normalizeLanguageToken(t.language) === normTargetLang);
+      const otherTracks = poolAfterHistory.filter((t) => normalizeLanguageToken(t.language) !== normTargetLang);
+      candidates = targetLangTracks.length >= limit ? targetLangTracks : [...targetLangTracks, ...otherTracks];
+    }
+
+    // 5. Score candidates with taste weights + unbiased intra-tier shuffle so repeated API calls vary naturally
     const scored = candidates.map((track) => {
       let score = 0;
-      const trackLang = (track.language || '').toLowerCase().trim();
       const trackComposer = (track.composer || '').toLowerCase().trim();
       const trackArtist = (track.artist || '').toLowerCase().trim();
       const trackMovie = (track.movieName || '').toLowerCase().trim();
       const trackGenre = (track.genre || '').toLowerCase().trim();
       const trackMood = (track.mood || '').toLowerCase().trim();
 
-      // Priority 1: Songs by the same artist (singers / performers)
       if (targetArtist && trackArtist && matchesAny(trackArtist, targetArtist)) {
         score += 70;
       } else if (
@@ -2318,28 +2617,20 @@ export class RecommendationEngineService {
         score += 60;
       }
 
-      // Priority 2: Songs by the same music director / composer
       if (targetComposer && trackComposer && matchesAny(trackComposer, targetComposer)) {
         score += 50;
       }
 
-      // Priority 3: Songs from the same language
       if (normTargetLang && userLangs.includes(normTargetLang)) {
-        if (normalizeLanguageToken(track.language) === normTargetLang) {
-          score += 40;
-        } else {
-          score += 20;
-        }
+        score += normalizeLanguageToken(track.language) === normTargetLang ? 40 : 20;
       } else {
         score += 30;
       }
 
-      // Priority 4: Songs from the same movie or album
       if (targetMovie && trackMovie && matchesAny(trackMovie, targetMovie)) {
         score += 35;
       }
 
-      // Priority 5: Similar genres and moods
       if (targetGenre && trackGenre && matchesAny(trackGenre, targetGenre)) {
         score += 20;
       }
@@ -2347,7 +2638,6 @@ export class RecommendationEngineService {
         score += 15;
       }
 
-      // Priority 6: Listening history and taste profile
       if (trackComposer && favouriteComposers.has(trackComposer)) {
         score += 20;
       }
@@ -2359,41 +2649,80 @@ export class RecommendationEngineService {
       if (stat) {
         if (stat.isFavorite) score += 25;
         if (stat.replayCount > 0) score += Math.min(20, stat.replayCount * 10);
-        if (stat.playCount > 0) score += Math.min(15, stat.playCount * 3);
+        if (stat.playCount > 0) score += Math.min(10, stat.playCount * 2);
         if (stat.skipCount >= 3) {
-          score -= 60; // Strongly penalize repeatedly skipped songs (skip count >= 3)
+          score -= 60;
         } else if (stat.skipCount === 2) {
           score -= 15;
         }
-        // Notice: single skip (skipCount === 1) is NOT penalized! A single skip is NOT a dislike.
       }
 
       return { track, score };
     });
 
-    // 5. Variety and diversity balancing:
-    scored.sort((a, b) => b.score - a.score);
+    // If explicit shuffle is enabled, Fisher-Yates shuffle within non-penalized tiers;
+    // otherwise sort strictly by score descending with unbiased tie-breaking on equal scores
+    const tiered = options.isShuffle
+      ? fisherYatesShuffle(
+          scored.map((entry) => ({
+            track: entry.track,
+            tier: entry.score < 20 ? 0 : 1,
+            score: entry.score
+          }))
+        ).sort((a, b) => b.tier - a.tier)
+      : scored
+          .map((entry) => ({
+            track: entry.track,
+            tier: entry.score,
+            score: entry.score
+          }))
+          .sort((a, b) => b.score - a.score);
 
-    // Enforce artist variety constraint: Max 2 songs per artist in the auto-queue refill
-    const maxPerArtist = 2;
+    // 6. Artist & album diversity balancing (never pad small libraries by repeating songs)
+    const distinctComposers = new Set(
+      candidates.map((t) => normalizeArtistToken(t.composer || t.artist) || 'unknown')
+    ).size;
+
+    const maxPerArtist = distinctComposers <= 1 ? candidates.length : 2;
     const artistCounts = new Map<string, number>();
     const selected: UnifiedTrack[] = [];
+    const overflow: UnifiedTrack[] = [];
 
-    for (const item of scored) {
-      const artKey = item.track.composer || item.track.artist || 'unknown';
+    for (const item of tiered) {
+      const artKey = normalizeArtistToken(item.track.composer || item.track.artist) || 'unknown';
       const count = artistCounts.get(artKey) || 0;
       if (count < maxPerArtist) {
         selected.push(item.track);
         artistCounts.set(artKey, count + 1);
         if (selected.length >= limit) break;
+      } else {
+        overflow.push(item.track);
       }
     }
 
-    console.log(
-      `[RecommendationEngine] Filtered ${excludeSet.size} excluded/played tracks. Returning ${selected.length} auto-queue tracks.`
-    );
+    // For very small libraries (<= 8 eligible unplayed tracks total), ensure all unique unplayed tracks are included
+    if (selected.length < Math.min(limit, candidates.length) && candidates.length <= 8) {
+      const selectedIds = new Set(selected.map((t) => t.id));
+      for (const extra of overflow) {
+        if (selected.length >= Math.min(limit, candidates.length)) break;
+        if (!selectedIds.has(extra.id)) {
+          selectedIds.add(extra.id);
+          selected.push(extra);
+        }
+      }
+    }
 
-    return selected;
+    const diversified = spreadArtistsAndAlbums(deduplicateTracks(selected)).slice(0, limit);
+    const remainingUnplayedCount = Math.max(0, candidates.length - diversified.length);
+
+    return {
+      tracks: diversified,
+      totalEligibleCount,
+      excludedCount: totalEligibleCount - candidates.length,
+      remainingUnplayedCount,
+      libraryExhausted: false,
+      cycleReset
+    };
   }
 
   /**
@@ -2429,10 +2758,13 @@ export class RecommendationEngineService {
     }
 
     const masterCatalog = this.getMasterCatalog();
-    const availableTracks = masterCatalog.filter(
-      (t) =>
-        isSongLanguageEligible(t, targetLanguages) &&
-        Boolean(t.videoId || t.fullAudioUrl || t.previewUrl || t.isPlayableDirectly)
+    const availableTracks = deduplicateTracks(
+      masterCatalog.filter(
+        (t) =>
+          !syncStore.isSongDeleted(t.id) &&
+          isSongLanguageEligible(t, targetLanguages) &&
+          Boolean(t.videoId || t.fullAudioUrl || t.previewUrl || t.isPlayableDirectly)
+      )
     );
 
     // 1. Recommended Artists & Similar Artists

@@ -6,6 +6,7 @@ import {
   PlaybackCommandType,
   playbackSessionCoordinator,
 } from '../services/playbackSession.service';
+import { SupabaseHistoryService } from '../services/history/supabaseHistory.service';
 
 const router = Router();
 
@@ -76,7 +77,50 @@ const commandSchema = z.object({
   payload: z.record(z.unknown()).optional(),
 });
 
+const persistedSessionSchema = z.object({
+  currentSong: z.record(z.unknown()).nullable().optional(),
+  queue: z.array(z.record(z.unknown())).max(250).default([]),
+  queueIndex: z.number().int().min(-1).default(0),
+  playbackPositionSec: z.number().nonnegative().default(0),
+  isShuffle: z.boolean().default(false),
+  repeatMode: z.enum(['OFF', 'ALL', 'ONE']).default('OFF'),
+  playedCycleIds: z.array(z.string()).max(1000).default([]),
+});
+
 router.use(requireAuth);
+
+router.get('/persisted', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const session = await SupabaseHistoryService.getPersistedPlaybackSession(req.userId!);
+    res.json({ success: true, session });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: 'Failed to load persisted playback session', error: err.message });
+  }
+});
+
+router.put('/persisted', async (req: AuthenticatedRequest, res: Response) => {
+  const parsed = persistedSessionSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: 'Invalid persisted playback session payload.' });
+    return;
+  }
+
+  try {
+    const { session, storedInSupabase } = await SupabaseHistoryService.savePersistedPlaybackSession({
+      userId: req.userId!,
+      currentSong: parsed.data.currentSong || null,
+      queue: parsed.data.queue,
+      queueIndex: parsed.data.queueIndex,
+      playbackPositionSec: parsed.data.playbackPositionSec,
+      isShuffle: parsed.data.isShuffle,
+      repeatMode: parsed.data.repeatMode,
+      playedCycleIds: parsed.data.playedCycleIds,
+    });
+    res.json({ success: true, storedInSupabase, session });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: 'Failed to persist playback session', error: err.message });
+  }
+});
 
 router.post('/devices/register', (req: AuthenticatedRequest, res: Response) => {
   const parsed = registerDeviceSchema.safeParse(req.body);

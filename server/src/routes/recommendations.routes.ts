@@ -437,16 +437,34 @@ router.get('/recommendations/similar/:songId', optionalAuth, async (req: Request
   }
 });
 
-// In-flight mutex to deduplicate concurrent auto-queue generation requests for the same user & target
+// In-flight mutex and short coalescing cache to deduplicate concurrent/rapid identical auto-queue requests
 const inFlightAutoQueues = new Map<string, Promise<any>>();
+const recentAutoQueueResults = new Map<string, { data: any; timestamp: number }>();
+const AUTO_QUEUE_COALESCE_MS = 1500;
 
 async function getOrRunAutoQueue(userId: string, opts: any) {
-  const key = `${userId}:${opts.songId || opts.songTitle || 'ref'}:${opts.language || ''}:${opts.limit || 20}`;
+  const userVersion = syncStore.getUserStateVersion(userId);
+  const excludeKey = Array.isArray(opts.excludeIds) ? opts.excludeIds.slice().sort().join(',') : '';
+  const key = `${userId}:v${userVersion}:${opts.songId || opts.songTitle || 'ref'}:${opts.language || ''}:${opts.limit || 20}:${opts.allowCycleReset ? '1' : '0'}:${opts.isShuffle ? '1' : '0'}:${excludeKey}`;
+
   if (inFlightAutoQueues.has(key)) {
     return inFlightAutoQueues.get(key)!;
   }
-  const task = Promise.resolve().then(() => {
-    return RecommendationEngineService.getAutoQueueRecommendations(userId, opts);
+
+  if (!opts.allowCycleReset) {
+    const recent = recentAutoQueueResults.get(key);
+    if (recent && Date.now() - recent.timestamp < AUTO_QUEUE_COALESCE_MS) {
+      return recent.data;
+    }
+  }
+
+  const task = RecommendationEngineService.getAutoQueuePlanWithRemoteHistory(userId, opts).then((res) => {
+    recentAutoQueueResults.set(key, { data: res, timestamp: Date.now() });
+    if (recentAutoQueueResults.size > 200) {
+      const first = recentAutoQueueResults.keys().next().value;
+      if (first) recentAutoQueueResults.delete(first);
+    }
+    return res;
   });
   inFlightAutoQueues.set(key, task);
   try {
@@ -456,6 +474,23 @@ async function getOrRunAutoQueue(userId: string, opts: any) {
     inFlightAutoQueues.delete(key);
   }
 }
+
+/**
+ * POST /api/recommendations/auto-queue/reset-cycle
+ * Explicitly starts a fresh playback cycle once all eligible songs have been played
+ */
+router.post('/recommendations/auto-queue/reset-cycle', optionalAuth, (req: Request, res: Response): void => {
+  const userId = getUserId(req);
+  const keepIds = Array.isArray(req.body?.keepSongIds)
+    ? (req.body.keepSongIds as string[]).filter((id) => typeof id === 'string')
+    : [];
+  syncStore.resetUserCyclePlayedIds(userId, keepIds);
+  RecommendationEngineService.invalidateUserCache(userId);
+  res.json({
+    success: true,
+    message: 'Listening cycle reset. Fresh shuffled tracks are ready.'
+  });
+});
 
 /**
  * POST /api/recommendations/auto-queue
@@ -473,7 +508,9 @@ router.post('/recommendations/auto-queue', optionalAuth, async (req: Request, re
       genre,
       mood,
       excludeIds,
-      limit
+      limit,
+      allowCycleReset,
+      isShuffle
     } = req.body;
 
     const userLanguagesHeader = req.headers['x-user-languages'] as string | undefined;
@@ -481,7 +518,7 @@ router.post('/recommendations/auto-queue', optionalAuth, async (req: Request, re
       (req.body.languages as string[]) ||
       (userLanguagesHeader ? userLanguagesHeader.split(',').map((s) => s.trim()).filter(Boolean) : undefined);
 
-    const tracks = await getOrRunAutoQueue(userId, {
+    const plan = await getOrRunAutoQueue(userId, {
       songId,
       songTitle,
       artist,
@@ -491,13 +528,20 @@ router.post('/recommendations/auto-queue', optionalAuth, async (req: Request, re
       genre,
       mood,
       excludeIds: Array.isArray(excludeIds) ? excludeIds : undefined,
-      limit: typeof limit === 'number' ? limit : 20
+      limit: typeof limit === 'number' ? limit : 20,
+      allowCycleReset: Boolean(allowCycleReset),
+      isShuffle: typeof isShuffle === 'boolean' ? isShuffle : undefined
     });
 
     res.json({
       success: true,
-      count: tracks.length,
-      tracks
+      count: plan.tracks.length,
+      tracks: plan.tracks,
+      totalEligibleCount: plan.totalEligibleCount,
+      remainingUnplayedCount: plan.remainingUnplayedCount,
+      libraryExhausted: plan.libraryExhausted,
+      cycleReset: plan.cycleReset,
+      message: plan.message
     });
   } catch (err: any) {
     res.status(500).json({
@@ -525,6 +569,8 @@ router.get('/recommendations/auto-queue', optionalAuth, async (req: Request, res
     const excludeParam = req.query.exclude as string | undefined;
     const excludeIds = excludeParam ? excludeParam.split(',').map((s) => s.trim()) : undefined;
     const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 15;
+    const allowCycleReset = req.query.allowCycleReset === 'true';
+    const isShuffle = req.query.shuffle === 'true' ? true : undefined;
 
     const userLanguagesHeader = req.headers['x-user-languages'] as string | undefined;
     const langQuery = (req.query.languages as string) || userLanguagesHeader;
@@ -532,7 +578,7 @@ router.get('/recommendations/auto-queue', optionalAuth, async (req: Request, res
       ? langQuery.split(',').map((s) => s.trim()).filter(Boolean)
       : undefined;
 
-    const tracks = await getOrRunAutoQueue(userId, {
+    const plan = await getOrRunAutoQueue(userId, {
       songId,
       songTitle,
       artist,
@@ -542,13 +588,20 @@ router.get('/recommendations/auto-queue', optionalAuth, async (req: Request, res
       genre,
       mood,
       excludeIds,
-      limit
+      limit,
+      allowCycleReset,
+      isShuffle
     });
 
     res.json({
       success: true,
-      count: tracks.length,
-      tracks
+      count: plan.tracks.length,
+      tracks: plan.tracks,
+      totalEligibleCount: plan.totalEligibleCount,
+      remainingUnplayedCount: plan.remainingUnplayedCount,
+      libraryExhausted: plan.libraryExhausted,
+      cycleReset: plan.cycleReset,
+      message: plan.message
     });
   } catch (err: any) {
     res.status(500).json({

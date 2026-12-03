@@ -9,7 +9,8 @@ import {
   GripVertical,
   Music,
   AlertCircle,
-  Loader2
+  Loader2,
+  RotateCcw
 } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { ArtworkImage } from '../common/ArtworkImage';
@@ -32,7 +33,10 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({ isOpen, onClose }) => {
     removeFromQueue,
     reorderQueue,
     clearQueue,
-    isGeneratingQueue
+    isGeneratingQueue,
+    isLibraryExhausted,
+    exhaustionMessage,
+    startFreshCycle
   } = usePlayerStore();
 
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -311,6 +315,26 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({ isOpen, onClose }) => {
                     </div>
                   );
                 })}
+
+                {isLibraryExhausted && queueIndex >= queue.length - 1 && (
+                  <div className="mt-3 p-3 rounded-card bg-surface-elevated border border-hairline text-center space-y-2">
+                    <p className="text-xs font-medium text-text-primary">
+                      Listening cycle complete
+                    </p>
+                    <p className="text-[11px] text-text-muted">
+                      {exhaustionMessage ||
+                        'All unique eligible songs in your selected library have been queued without repetition.'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void startFreshCycle()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent text-white text-xs font-medium hover:opacity-90 transition-opacity"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Start Fresh Cycle</span>
+                    </button>
+                  </div>
+                )}
               </div>
             ) : isGeneratingQueue ? (
               <div className="flex flex-col items-center justify-center py-12 px-4 text-center rounded-card bg-surface/50 border border-hairline/60">

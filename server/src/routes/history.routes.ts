@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { requireAuth, optionalAuth, AuthenticatedRequest } from '../middleware/auth';
 import { SupabaseHistoryService } from '../services/history/supabaseHistory.service';
+import { RecommendationEngineService } from '../services/recommendation/recommendationEngine.service';
 import { isSafePublicHttpsUrl } from '../services/download/fullAudioResolver.service';
 
 const router = Router();
@@ -157,6 +158,8 @@ router.post('/', optionalAuth, async (req: Request, res: Response): Promise<void
       clientPlatform: normalizedPlatform
     });
 
+    RecommendationEngineService.invalidateUserCache(userId);
+
     res.status(201).json({
       success: true,
       storage: 'SUPABASE',
@@ -180,6 +183,7 @@ router.delete('/', optionalAuth, async (req: Request, res: Response): Promise<vo
   try {
     const userId = getUserId(req);
     await SupabaseHistoryService.clearUserHistory(userId);
+    RecommendationEngineService.invalidateUserCache(userId);
     res.json({
       success: true,
       storage: 'SUPABASE',

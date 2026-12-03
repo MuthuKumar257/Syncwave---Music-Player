@@ -32,9 +32,11 @@ function getAllMasterSongs(): SongMetadata[] {
   }
 
   // Deduplicate and ensure all master catalog songs are included with valid language metadata
+  // Exclude deleted/unavailable tracks
+  const deletedIds = syncStore.getDeletedSongIds();
   const songMap = new Map<string, SongMetadata>();
   for (const s of storeSongs) {
-    if (s && s.id) {
+    if (s && s.id && !deletedIds.has(s.id)) {
       const validLang = s.language || (s as any).languages?.[0] || 'Tamil';
       songMap.set(s.id, {
         ...s,
@@ -46,7 +48,7 @@ function getAllMasterSongs(): SongMetadata[] {
 
   const masterCatalog = RecommendationEngineService.getMasterCatalog();
   for (const t of masterCatalog) {
-    if (!songMap.has(t.id)) {
+    if (!songMap.has(t.id) && !deletedIds.has(t.id)) {
       songMap.set(t.id, {
         id: t.id,
         title: t.title,
@@ -191,51 +193,75 @@ const handleHomeBaseFeed = (req: Request, res: Response): void => {
   }
 
   // Filter songs matching active languages, or all songs if no languages chosen
-  const matchingSongs =
+  const matchingSongsRaw =
     activeLanguages.length > 0
       ? allSongs.filter((s) => isSongLanguageEligible(s, activeLanguages))
       : allSongs;
 
+  // Deduplicate display sections by canonical identity (title+creator / videoId) while keeping full allAvailable
+  const dedupSection = (list: SongMetadata[]): SongMetadata[] => {
+    const seenIds = new Set<string>();
+    const seenVideoIds = new Set<string>();
+    const seenTitles = new Set<string>();
+    const out: SongMetadata[] = [];
+    for (const s of list) {
+      if (!s?.id || seenIds.has(s.id)) continue;
+      const vid = (s.videoId || '').trim();
+      const normTitle = (s.title || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]/g, '');
+      const creator = (s.composer || s.artist || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const canonical = `${normTitle}::${creator}`;
+      if (vid && seenVideoIds.has(vid)) continue;
+      if (normTitle && seenTitles.has(canonical)) continue;
+      seenIds.add(s.id);
+      if (vid) seenVideoIds.add(vid);
+      if (normTitle) seenTitles.add(canonical);
+      out.push(s);
+    }
+    return out;
+  };
+
+  const uniqueMatching = dedupSection(matchingSongsRaw);
+
   // Separate sections
-  const trending = matchingSongs
+  const trending = uniqueMatching
     .filter((s) => (s.releaseYear || 2020) >= 2021)
     .slice(0, 16);
 
-  const recentlyAdded = matchingSongs
+  const recentlyAdded = uniqueMatching
     .filter((s) => (s.releaseYear || 2020) >= 2022)
     .slice(0, 16);
 
-  const popularSongs = matchingSongs
+  const popularSongs = uniqueMatching
     .slice()
     .sort((a, b) => (b.releaseYear || 2020) - (a.releaseYear || 2020))
     .slice(0, 16);
 
-  const recommendedBase = matchingSongs.slice(0, 16);
+  const recommendedBase = uniqueMatching.slice(0, 16);
 
   const diagnostics = {
     userId: safeUserId,
     selectedLanguages: activeLanguages,
     supabaseStatus: process.env.SUPABASE_URL ? 'CONNECTED' : 'IN_MEMORY_STORE',
     availableSongs: allSongs.length,
-    languageMatched: matchingSongs.length,
-    responseCount: matchingSongs.length,
+    languageMatched: matchingSongsRaw.length,
+    responseCount: matchingSongsRaw.length,
     timestamp: new Date().toISOString()
   };
 
   console.log(
     `[HomeDiagnostics:BaseFeed] User: ${diagnostics.userId}, Languages: [${diagnostics.selectedLanguages.join(
       ', '
-    )}], Matched: ${matchingSongs.length}, Trending: ${trending.length}, Popular: ${popularSongs.length}`
+    )}], Matched: ${matchingSongsRaw.length}, Trending: ${trending.length}, Popular: ${popularSongs.length}`
   );
 
   res.json({
     success: true,
     data: {
       recommended: recommendedBase,
-      trending: trending.length > 0 ? trending : matchingSongs.slice(0, 12),
-      recentlyAdded: recentlyAdded.length > 0 ? recentlyAdded : matchingSongs.slice(0, 12),
-      popularSongs: popularSongs.length > 0 ? popularSongs : matchingSongs.slice(0, 12),
-      allAvailable: matchingSongs,
+      trending: trending.length > 0 ? trending : uniqueMatching.slice(0, 12),
+      recentlyAdded: recentlyAdded.length > 0 ? recentlyAdded : uniqueMatching.slice(0, 12),
+      popularSongs: popularSongs.length > 0 ? popularSongs : uniqueMatching.slice(0, 12),
+      allAvailable: matchingSongsRaw,
       languages: activeLanguages,
       requiresLanguageSelection: activeLanguages.length === 0
     },
@@ -321,6 +347,7 @@ router.delete('/:id', optionalAuth, (req: AuthenticatedRequest, res: Response): 
   }
   const songId = req.params.id;
   const deleted = syncStore.deleteSong(songId);
+  RecommendationEngineService.invalidateUserCache();
   res.json({
     success: true,
     message: deleted ? 'Song deleted successfully' : 'Song removed from library',

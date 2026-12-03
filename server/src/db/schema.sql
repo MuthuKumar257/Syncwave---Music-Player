@@ -205,10 +205,25 @@ CREATE TABLE IF NOT EXISTS daily_mixes (
 
 -- Performance Indexes
 CREATE INDEX IF NOT EXISTS idx_play_history_user_played ON play_history(user_id, played_at DESC);
+CREATE INDEX IF NOT EXISTS idx_play_history_user_song_played ON play_history(user_id, song_id, played_at DESC);
 CREATE INDEX IF NOT EXISTS idx_listening_events_user_ts ON listening_events(user_id, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_listening_events_user_song_ts ON listening_events(user_id, song_id, timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_playlists_user ON playlists(user_id);
 CREATE INDEX IF NOT EXISTS idx_favorites_user ON favorites(user_id);
 CREATE INDEX IF NOT EXISTS idx_playlist_songs_playlist ON playlist_songs(playlist_id, order_index);
+
+-- Persisted User Playback State (restores last song, upcoming queue, position & shuffle state across restarts)
+CREATE TABLE IF NOT EXISTS playback_sessions (
+    user_id TEXT PRIMARY KEY,
+    current_song JSONB,
+    upcoming_queue JSONB NOT NULL DEFAULT '[]'::jsonb,
+    queue_index INT NOT NULL DEFAULT 0,
+    playback_position_sec FLOAT NOT NULL DEFAULT 0,
+    is_shuffle BOOLEAN NOT NULL DEFAULT FALSE,
+    repeat_mode VARCHAR(10) NOT NULL DEFAULT 'OFF',
+    played_cycle_ids TEXT[] DEFAULT ARRAY[]::TEXT[],
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 -- Playlist Schema Extensions & RLS
 ALTER TABLE playlists ADD COLUMN IF NOT EXISTS description TEXT;

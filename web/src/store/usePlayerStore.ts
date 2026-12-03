@@ -74,10 +74,13 @@ interface PlayerState {
   sleepTimerRemainingSec: number;
   isRestoringSession: boolean;
   isGeneratingQueue: boolean;
+  isLibraryExhausted: boolean;
+  exhaustionMessage: string | null;
 
   // Actions
   restorePlaybackSession: () => Promise<void>;
   persistCurrentSession: (immediate?: boolean) => void;
+  startFreshCycle: () => Promise<void>;
   unlockAudio: () => void;
   setSleepTimer: (minutes: number) => void;
   setSleepTimerUntilTime: (time24: string) => void;
@@ -136,8 +139,11 @@ export function computeNextSong(
 
   if (isShuffle) {
     if (queue.length <= 1) return repeatMode === 'ALL' ? queue[0] : null;
-    const nextIdx = (currentIndex + 1) % queue.length;
-    return queue[nextIdx] || null;
+    const nextIdx = currentIndex + 1;
+    if (nextIdx < queue.length) {
+      return queue[nextIdx] || null;
+    }
+    return repeatMode === 'ALL' ? queue[0] || null : null;
   }
 
   const nextIdx = currentIndex + 1;
@@ -227,7 +233,51 @@ const publishLocalPlaybackState = (get: () => PlayerState, force = false) => {
 };
 
 let lastSessionPersistAt = 0;
+let lastServerSessionSyncAt = 0;
 let persistSessionTimeoutId: ReturnType<typeof setTimeout> | null = null;
+
+function getCanonicalClientSongKey(song: { title?: string; artist?: string; composer?: string; videoId?: string }): string {
+  const normTitle = (song.title || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, '')
+    .replace(/[^a-z0-9\u0900-\u0FFF]/g, '');
+  const creator = (song.composer || song.artist || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, '')
+    .replace(/[^a-z0-9]/g, '');
+  if (normTitle && creator) return `${normTitle}::${creator}`;
+  if (normTitle) return normTitle;
+  return (song.videoId || '').trim();
+}
+
+function deduplicateClientSongs(songs: Song[]): Song[] {
+  const seenIds = new Set<string>();
+  const seenVids = new Set<string>();
+  const seenCanonicals = new Set<string>();
+  const out: Song[] = [];
+  for (const s of songs) {
+    if (!s || !s.id) continue;
+    if (seenIds.has(s.id)) continue;
+    const vid = (s.videoId || '').trim();
+    if (vid && seenVids.has(vid)) continue;
+    const canon = getCanonicalClientSongKey(s);
+    if (canon && seenCanonicals.has(canon)) continue;
+    seenIds.add(s.id);
+    if (vid) seenVids.add(vid);
+    if (canon) seenCanonicals.add(canon);
+    out.push(s);
+  }
+  return out;
+}
+
+function fisherYatesShuffleClient<T>(items: T[]): T[] {
+  const arr = items.slice();
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
 const persistPlaybackSession = (get: () => PlayerState, immediate = false) => {
   const save = async () => {
@@ -257,6 +307,29 @@ const persistPlaybackSession = (get: () => PlayerState, immediate = false) => {
       } catch {}
 
       await indexedDb.setMeta('playback_session', sessionData);
+
+      // Sync persisted playback session to backend/Supabase when authenticated
+      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('syncwave_token') : null;
+      const nowMs = Date.now();
+      if (token && (immediate || nowMs - lastServerSessionSyncAt > 15000)) {
+        lastServerSessionSyncAt = nowMs;
+        fetch('/api/playback-session/persisted', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            currentSong: state.currentSong,
+            queue: state.queue.slice(0, 100),
+            queueIndex: state.queueIndex,
+            playbackPositionSec: Math.max(0, Math.round(state.currentTime)),
+            isShuffle: state.isShuffle,
+            repeatMode: state.repeatMode,
+            playedCycleIds: (state.sessionPlayedSongIds || []).slice(-500),
+          }),
+        }).catch(() => {});
+      }
     } catch {}
   };
 
@@ -286,235 +359,298 @@ const persistPlaybackSession = (get: () => PlayerState, immediate = false) => {
   void save();
 };
 
-let isFetchingAutoQueue = false;
+let inFlightAutoQueuePromise: Promise<void> | null = null;
+let autoQueueEpoch = 0;
 
 const fetchAndAppendAutoRecommendations = async (
   referenceSong: Song,
   get: () => PlayerState,
-  set: (partial: Partial<PlayerState> | ((state: PlayerState) => Partial<PlayerState>)) => void
-) => {
-  if (isFetchingAutoQueue) return;
-  isFetchingAutoQueue = true;
+  set: (partial: Partial<PlayerState> | ((state: PlayerState) => Partial<PlayerState>)) => void,
+  options?: { allowCycleReset?: boolean }
+): Promise<void> => {
+  if (inFlightAutoQueuePromise) {
+    if (!options?.allowCycleReset) {
+      return inFlightAutoQueuePromise;
+    }
+    try {
+      await inFlightAutoQueuePromise;
+    } catch {}
+  }
+
+  const requestEpoch = autoQueueEpoch;
   set({ isGeneratingQueue: true });
 
-  try {
-    const s = get();
-    const playedSet = new Set(s.sessionPlayedSongIds || []);
-    playedSet.add(referenceSong.id);
-    const existingQueueIds = new Set(s.queue.map((song) => song.id));
-    const excludeIds = Array.from(new Set([...playedSet, ...existingQueueIds]));
-
-    const candidates: Song[] = [];
-    const userPreferredLangs = useRecommendationStore.getState().preferences?.preferredLanguages || [];
-
-    // 1. If local audio track, check local indexedDb library songs
-    const isLocal = Boolean(
-      referenceSong.blob ||
-      referenceSong.fileHandle ||
-      referenceSong.source === 'LOCAL' ||
-      referenceSong.source === 'DOWNLOADED'
-    );
-
-    if (isLocal) {
-      try {
-        const librarySongs = useLibraryStore.getState().songs || [];
-        const localMatches = librarySongs.filter((cand) => {
-          if (excludeIds.includes(cand.id)) return false;
-          if (userPreferredLangs.length > 0 && !isSongLanguageEligibleClient(cand, userPreferredLangs)) {
-            return false;
-          }
-          const sameArtist =
-            cand.artist &&
-            referenceSong.artist &&
-            cand.artist.toLowerCase() === referenceSong.artist.toLowerCase();
-          const sameAlbum =
-            cand.album &&
-            referenceSong.album &&
-            cand.album.toLowerCase() === referenceSong.album.toLowerCase();
-          const sameLang =
-            cand.language &&
-            referenceSong.language &&
-            cand.language.toLowerCase() === referenceSong.language.toLowerCase();
-          return sameArtist || sameAlbum || sameLang;
-        });
-        candidates.push(...localMatches);
-      } catch {
-        // ignore
-      }
-    }
-
-    // 2. Fetch from backend auto-queue endpoint with Authorization token & user languages
+  const task = (async () => {
     try {
-      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('syncwave_token') : null;
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(userPreferredLangs.length > 0 ? { 'X-User-Languages': userPreferredLangs.join(',') } : {})
-      };
-      const res = await fetch('/api/recommendations/auto-queue', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          songId: referenceSong.id,
-          songTitle: referenceSong.title,
-          artist: referenceSong.artist,
-          director: referenceSong.composer,
-          language: referenceSong.language,
-          genre: referenceSong.genre,
-          mood: referenceSong.mood,
-          languages: userPreferredLangs,
-          excludeIds,
-          limit: 20,
-        }),
-      });
+      const s = get();
+      const playedSet = new Set(s.sessionPlayedSongIds || []);
+      playedSet.add(referenceSong.id);
+      const existingQueueIds = new Set(s.queue.map((song) => song.id));
+      const excludeIds = Array.from(new Set([...playedSet, ...existingQueueIds]));
 
-      if (res.ok) {
-        const data = await res.json();
-        const rawTracks = Array.isArray(data.tracks) ? data.tracks : [];
-        const mapped: Song[] = rawTracks
-          .filter((t: any) => t && t.id && t.title)
-          .map((t: any) => {
-            const vid = t.videoId || (t.id.startsWith('yt_') ? t.id.replace('yt_', '') : undefined);
-            return {
-              id: t.id,
-              title: t.title,
-              artist: t.artist || t.composer || 'Unknown Artist',
-              album: t.movieName || t.album || 'Single',
-              durationMs: t.durationMs || 240000,
-              uri: t.fullAudioUrl || t.sourceUrl || '',
-              artworkUrl: t.artworkUrl || '',
-              videoId: vid,
-              source: vid ? 'YOUTUBE' : (t.sourcePlatform || 'OPEN_AUDIO'),
-              language: t.language,
-              genre: t.genre,
-              mood: t.mood,
-              composer: t.composer,
-              createdAt: new Date().toISOString(),
-            };
+      const candidates: Song[] = [];
+      const userPreferredLangs = useRecommendationStore.getState().preferences?.preferredLanguages || [];
+      let backendReportedExhausted = false;
+      let backendMessage: string | null = null;
+
+      // 1. If local audio track, check local indexedDb library songs
+      const isLocal = Boolean(
+        referenceSong.blob ||
+        referenceSong.fileHandle ||
+        referenceSong.source === 'LOCAL' ||
+        referenceSong.source === 'DOWNLOADED'
+      );
+
+      if (isLocal) {
+        try {
+          const librarySongs = useLibraryStore.getState().songs || [];
+          const localMatches = librarySongs.filter((cand) => {
+            if (excludeIds.includes(cand.id)) return false;
+            if (userPreferredLangs.length > 0 && !isSongLanguageEligibleClient(cand, userPreferredLangs)) {
+              return false;
+            }
+            const sameArtist =
+              cand.artist &&
+              referenceSong.artist &&
+              cand.artist.toLowerCase() === referenceSong.artist.toLowerCase();
+            const sameAlbum =
+              cand.album &&
+              referenceSong.album &&
+              cand.album.toLowerCase() === referenceSong.album.toLowerCase();
+            const sameLang =
+              cand.language &&
+              referenceSong.language &&
+              cand.language.toLowerCase() === referenceSong.language.toLowerCase();
+            return sameArtist || sameAlbum || sameLang;
+          });
+          candidates.push(...localMatches);
+        } catch {
+          // ignore
+        }
+      }
+
+      // 2. Fetch from backend auto-queue endpoint with Authorization token & user languages
+      let backendRespondedOk = false;
+      try {
+        const token = typeof localStorage !== 'undefined' ? localStorage.getItem('syncwave_token') : null;
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(userPreferredLangs.length > 0 ? { 'X-User-Languages': userPreferredLangs.join(',') } : {})
+        };
+        const res = await fetch('/api/recommendations/auto-queue', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            songId: referenceSong.id,
+            songTitle: referenceSong.title,
+            artist: referenceSong.artist,
+            director: referenceSong.composer,
+            language: referenceSong.language,
+            genre: referenceSong.genre,
+            mood: referenceSong.mood,
+            languages: userPreferredLangs,
+            excludeIds,
+            limit: 20,
+            isShuffle: s.isShuffle,
+            allowCycleReset: Boolean(options?.allowCycleReset),
+          }),
+        });
+
+        if (res.ok) {
+          backendRespondedOk = true;
+          const data = await res.json();
+          if (data.libraryExhausted) {
+            backendReportedExhausted = true;
+            backendMessage =
+              data.message ||
+              'You have played all eligible songs in this listening cycle. Start a fresh cycle to replay shuffled tracks.';
+          }
+          const rawTracks = Array.isArray(data.tracks) ? data.tracks : [];
+          const mapped: Song[] = rawTracks
+            .filter((t: any) => t && t.id && t.title)
+            .map((t: any) => {
+              const vid = t.videoId || (t.id.startsWith('yt_') ? t.id.replace('yt_', '') : undefined);
+              return {
+                id: t.id,
+                title: t.title,
+                artist: t.artist || t.composer || 'Unknown Artist',
+                album: t.movieName || t.album || 'Single',
+                durationMs: t.durationMs || 240000,
+                uri: t.fullAudioUrl || t.sourceUrl || '',
+                artworkUrl: t.artworkUrl || '',
+                videoId: vid,
+                source: vid ? 'YOUTUBE' : (t.sourcePlatform || 'OPEN_AUDIO'),
+                language: t.language,
+                genre: t.genre,
+                mood: t.mood,
+                composer: t.composer,
+                createdAt: new Date().toISOString(),
+              };
+            });
+
+          const validTracks = mapped.filter((cand: Song) => {
+            if (userPreferredLangs.length > 0 && !isSongLanguageEligibleClient(cand, userPreferredLangs)) {
+              return false;
+            }
+            return true;
           });
 
-        const validTracks = mapped.filter((cand: Song) => {
-          if (userPreferredLangs.length > 0 && !isSongLanguageEligibleClient(cand, userPreferredLangs)) {
-            return false;
-          }
-          return true;
-        });
-
-        candidates.push(...validTracks);
-      } else {
-        console.warn(`[usePlayerStore] Recommendation API returned status ${res.status}`);
+          candidates.push(...validTracks);
+        }
+      } catch (err: any) {
+        console.error('[usePlayerStore] Recommendation API fetch error:', err?.message || err);
       }
-    } catch (err: any) {
-      console.error('[usePlayerStore] Recommendation API fetch error:', err?.message || err);
-    }
 
-    // Deduplicate against current queue & session history
-    const freshQueue = get().queue;
-    const freshQueueIds = new Set(freshQueue.map((item) => item.id));
-    const currentPlayed = new Set(get().sessionPlayedSongIds || []);
-    const seenCandidateIds = new Set<string>();
+      // Discard stale responses if queue context changed while request was in-flight
+      if (requestEpoch !== autoQueueEpoch) {
+        return;
+      }
 
-    const uniqueNewSongs: Song[] = [];
-    let duplicatesFiltered = 0;
+      // Deduplicate against current queue, canonical titles, & session played history
+      const freshQueue = get().queue;
+      const freshQueueIds = new Set(freshQueue.map((item) => item.id));
+      const freshQueueCanonicals = new Set(freshQueue.map((item) => getCanonicalClientSongKey(item)));
+      const currentPlayed = new Set(get().sessionPlayedSongIds || []);
+      const seenCandidateIds = new Set<string>();
+      const seenCanonicals = new Set<string>();
 
-    for (const cand of candidates) {
-      if (freshQueueIds.has(cand.id) || currentPlayed.has(cand.id) || seenCandidateIds.has(cand.id)) {
-        duplicatesFiltered++;
-      } else {
+      const uniqueNewSongs: Song[] = [];
+
+      for (const cand of candidates) {
+        const canon = getCanonicalClientSongKey(cand);
+        if (
+          freshQueueIds.has(cand.id) ||
+          currentPlayed.has(cand.id) ||
+          seenCandidateIds.has(cand.id) ||
+          (canon && (freshQueueCanonicals.has(canon) || seenCanonicals.has(canon)))
+        ) {
+          continue;
+        }
         seenCandidateIds.add(cand.id);
+        if (canon) seenCanonicals.add(canon);
         uniqueNewSongs.push(cand);
       }
-    }
 
-    // Fallback: If recommendation API returned insufficient tracks (< 5), replenish from shuffled catalogue
-    if (uniqueNewSongs.length < 5) {
-      try {
-        const recStore = useRecommendationStore.getState();
-        let baseCat = recStore.baseCatalogue || [];
-        const baseSections = recStore.baseSections;
+      // Fallback ONLY when backend did not report library exhaustion and we have fewer than 5 unplayed songs
+      // Never repeat already played songs when a small library is exhausted!
+      if (!backendReportedExhausted && !backendRespondedOk && uniqueNewSongs.length < 5) {
+        try {
+          const recStore = useRecommendationStore.getState();
+          let baseCat = recStore.baseCatalogue || [];
+          const baseSections = recStore.baseSections;
 
-        if (baseCat.length === 0 && !baseSections) {
-          await recStore.fetchBaseFeed();
-        }
+          if (baseCat.length === 0 && !baseSections) {
+            await recStore.fetchBaseFeed();
+          }
 
-        const freshRecState = useRecommendationStore.getState();
-        const catalogTracks = [
-          ...(freshRecState.baseCatalogue || []),
-          ...(freshRecState.baseSections?.recommended || []),
-          ...(freshRecState.baseSections?.trending || []),
-          ...(freshRecState.baseSections?.popularSongs || []),
-          ...(freshRecState.baseSections?.recentlyAdded || [])
-        ];
+          if (requestEpoch !== autoQueueEpoch) return;
 
-        const mappedCatalog: Song[] = catalogTracks
-          .filter((t: any) => t && t.id && t.title)
-          .map((t: any) => {
-            const vid = t.videoId || (t.id.startsWith('yt_') ? t.id.replace('yt_', '') : undefined);
-            return {
-              id: t.id,
-              title: t.title,
-              artist: t.artist || t.composer || 'Unknown Artist',
-              album: t.movieName || t.album || 'Single',
-              durationMs: t.durationMs || 240000,
-              uri: t.fullAudioUrl || t.sourceUrl || '',
-              artworkUrl: t.artworkUrl || '',
-              videoId: vid,
-              source: vid ? 'YOUTUBE' : (t.sourcePlatform || 'OPEN_AUDIO'),
-              language: t.language,
-              genre: t.genre,
-              mood: t.mood,
-              composer: t.composer,
-              createdAt: new Date().toISOString(),
-            };
+          const freshRecState = useRecommendationStore.getState();
+          const catalogTracks = [
+            ...(freshRecState.baseCatalogue || []),
+            ...(freshRecState.baseSections?.recommended || []),
+            ...(freshRecState.baseSections?.trending || []),
+            ...(freshRecState.baseSections?.popularSongs || []),
+            ...(freshRecState.baseSections?.recentlyAdded || [])
+          ];
+
+          const mappedCatalog: Song[] = catalogTracks
+            .filter((t: any) => t && t.id && t.title)
+            .map((t: any) => {
+              const vid = t.videoId || (t.id.startsWith('yt_') ? t.id.replace('yt_', '') : undefined);
+              return {
+                id: t.id,
+                title: t.title,
+                artist: t.artist || t.composer || 'Unknown Artist',
+                album: t.movieName || t.album || 'Single',
+                durationMs: t.durationMs || 240000,
+                uri: t.fullAudioUrl || t.sourceUrl || '',
+                artworkUrl: t.artworkUrl || '',
+                videoId: vid,
+                source: vid ? 'YOUTUBE' : (t.sourcePlatform || 'OPEN_AUDIO'),
+                language: t.language,
+                genre: t.genre,
+                mood: t.mood,
+                composer: t.composer,
+                createdAt: new Date().toISOString(),
+              };
+            });
+
+          const eligibleCatalog = deduplicateClientSongs(
+            mappedCatalog.filter((item: Song) => {
+              if (userPreferredLangs.length > 0 && !isSongLanguageEligibleClient(item, userPreferredLangs)) {
+                return false;
+              }
+              return true;
+            })
+          );
+
+          const unplayedPool = eligibleCatalog.filter((t) => {
+            const canon = getCanonicalClientSongKey(t);
+            return (
+              !freshQueueIds.has(t.id) &&
+              !seenCandidateIds.has(t.id) &&
+              !currentPlayed.has(t.id) &&
+              (!canon || (!freshQueueCanonicals.has(canon) && !seenCanonicals.has(canon)))
+            );
           });
 
-        const eligibleCatalog = mappedCatalog.filter((item: Song) => {
-          if (userPreferredLangs.length > 0 && !isSongLanguageEligibleClient(item, userPreferredLangs)) {
-            return false;
+          const shuffledPool = fisherYatesShuffleClient(unplayedPool);
+          for (const item of shuffledPool) {
+            const canon = getCanonicalClientSongKey(item);
+            if (!seenCandidateIds.has(item.id)) {
+              seenCandidateIds.add(item.id);
+              if (canon) seenCanonicals.add(canon);
+              uniqueNewSongs.push(item);
+              if (uniqueNewSongs.length >= 10) break;
+            }
           }
-          return true;
-        });
 
-        let pool = eligibleCatalog.filter(
-          (t) => !freshQueueIds.has(t.id) && !seenCandidateIds.has(t.id) && !currentPlayed.has(t.id)
-        );
-
-        if (pool.length === 0) {
-          pool = eligibleCatalog.filter(
-            (t) => !freshQueueIds.has(t.id) && !seenCandidateIds.has(t.id) && t.id !== referenceSong.id
-          );
-        }
-
-        const shuffledPool = pool.sort(() => Math.random() - 0.5);
-        for (const item of shuffledPool) {
-          if (!seenCandidateIds.has(item.id)) {
-            seenCandidateIds.add(item.id);
-            uniqueNewSongs.push(item);
-            if (uniqueNewSongs.length >= 10) break;
+          if (eligibleCatalog.length > 0 && unplayedPool.length === 0 && uniqueNewSongs.length === 0) {
+            backendReportedExhausted = true;
+            backendMessage =
+              'You have played all eligible songs in this listening cycle. Start a fresh cycle to replay shuffled tracks.';
           }
+        } catch (catErr) {
+          console.warn('[usePlayerStore] Catalogue fallback error:', catErr);
         }
-      } catch (catErr) {
-        console.warn('[usePlayerStore] Catalogue fallback error:', catErr);
       }
-    }
 
-    if (uniqueNewSongs.length > 0) {
-      set({
-        queue: [...freshQueue, ...uniqueNewSongs],
-        isGeneratingQueue: false
-      });
-      publishLocalPlaybackState(get, true);
-      persistPlaybackSession(get, true);
-    } else {
+      if (requestEpoch !== autoQueueEpoch) return;
+
+      const finalNewSongs = s.isShuffle ? fisherYatesShuffleClient(uniqueNewSongs) : uniqueNewSongs;
+
+      if (finalNewSongs.length > 0) {
+        const latestQueue = get().queue;
+        const latestIds = new Set(latestQueue.map((q) => q.id));
+        const safeAppend = finalNewSongs.filter((t) => !latestIds.has(t.id));
+        set({
+          queue: [...latestQueue, ...safeAppend],
+          isGeneratingQueue: false,
+          isLibraryExhausted: false,
+          exhaustionMessage: null,
+        });
+        publishLocalPlaybackState(get, true);
+        persistPlaybackSession(get, true);
+      } else {
+        set({
+          isGeneratingQueue: false,
+          isLibraryExhausted: backendReportedExhausted,
+          exhaustionMessage: backendReportedExhausted ? backendMessage : null,
+        });
+      }
+    } catch (err: any) {
+      console.error('[usePlayerStore] Queue generation failure:', err?.message || err);
+      set({ isGeneratingQueue: false });
+    } finally {
+      inFlightAutoQueuePromise = null;
       set({ isGeneratingQueue: false });
     }
-  } catch (err: any) {
-    console.error('[usePlayerStore] Queue generation failure:', err?.message || err);
-    set({ isGeneratingQueue: false });
-  } finally {
-    isFetchingAutoQueue = false;
-    set({ isGeneratingQueue: false });
-  }
+  })();
+
+  inFlightAutoQueuePromise = task;
+  return task;
 };
 
 interface PlayTrackingState {
@@ -522,6 +658,7 @@ interface PlayTrackingState {
   accumulatedListeningSec: number;
   lastProgressTimestamp: number;
   hasCountedPlay: boolean;
+  hasRecordedCompletion: boolean;
   isReplay: boolean;
   unreportedDurationSec: number;
 }
@@ -531,6 +668,7 @@ const playTracking: PlayTrackingState = {
   accumulatedListeningSec: 0,
   lastProgressTimestamp: 0,
   hasCountedPlay: false,
+  hasRecordedCompletion: false,
   isReplay: false,
   unreportedDurationSec: 0,
 };
@@ -663,7 +801,8 @@ const trackProgress = (currentSong: Song | null, durationSec: number, isPlaying:
 
 const handleTrackEnded = (get: () => PlayerState) => {
   const { currentSong } = get();
-  if (currentSong && playTracking.currentSong?.id === currentSong.id) {
+  if (currentSong && playTracking.currentSong?.id === currentSong.id && !playTracking.hasRecordedCompletion) {
+    playTracking.hasRecordedCompletion = true;
     if (!playTracking.hasCountedPlay) {
       playTracking.hasCountedPlay = true;
       triggerPlayCount(currentSong, playTracking.isReplay, playTracking.accumulatedListeningSec);
@@ -732,6 +871,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     playTracking.accumulatedListeningSec = 0;
     playTracking.lastProgressTimestamp = Date.now();
     playTracking.hasCountedPlay = false;
+    playTracking.hasRecordedCompletion = false;
     playTracking.isReplay = isReplay;
     playTracking.unreportedDurationSec = 0;
 
@@ -1260,8 +1400,34 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     sleepTimerRemainingSec: 0,
     isRestoringSession: false,
     isGeneratingQueue: false,
+    isLibraryExhausted: false,
+    exhaustionMessage: null,
 
     persistCurrentSession: (immediate = false) => persistPlaybackSession(get, immediate),
+
+    startFreshCycle: async () => {
+      autoQueueEpoch++;
+      const { currentSong, queue } = get();
+      const keepIds = currentSong ? [currentSong.id] : [];
+      try {
+        await fetch('/api/recommendations/auto-queue/reset-cycle', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ keepSongIds: keepIds }),
+        });
+      } catch {}
+
+      set({
+        sessionPlayedSongIds: keepIds,
+        isLibraryExhausted: false,
+        exhaustionMessage: null,
+      });
+      const refSong = currentSong || queue[queue.length - 1];
+      if (refSong) {
+        await fetchAndAppendAutoRecommendations(refSong, get, set, { allowCycleReset: true });
+      }
+      persistPlaybackSession(get, true);
+    },
 
     restorePlaybackSession: async () => {
       if (get().currentSong) return;
@@ -1279,14 +1445,39 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           } catch {}
         }
 
+        // Fallback to backend persisted playback session for authenticated users
+        if (!sessionData || !sessionData.currentSong) {
+          try {
+            const token = typeof localStorage !== 'undefined' ? localStorage.getItem('syncwave_token') : null;
+            if (token) {
+              const res = await fetch('/api/playback-session/persisted', {
+                headers: { Authorization: `Bearer ${token}` },
+              });
+              if (res.ok) {
+                const json = await res.json();
+                if (json?.session?.currentSong) {
+                  sessionData = {
+                    ...json.session,
+                    sessionPlayedSongIds: json.session.playedCycleIds || [],
+                  };
+                }
+              }
+            }
+          } catch {}
+        }
+
         if (!sessionData || !sessionData.currentSong) return;
 
         const restoredSong: Song = sessionData.currentSong;
-        const restoredQueue: Song[] = Array.isArray(sessionData.queue) && sessionData.queue.length > 0
+        const rawRestoredQueue: Song[] = Array.isArray(sessionData.queue) && sessionData.queue.length > 0
           ? sessionData.queue
           : [restoredSong];
-        const restoredIndex = typeof sessionData.queueIndex === 'number' && sessionData.queueIndex >= 0
-          ? sessionData.queueIndex
+        const restoredQueue = deduplicateClientSongs(rawRestoredQueue);
+        const foundIdx = restoredQueue.findIndex((s) => s.id === restoredSong.id);
+        const restoredIndex = foundIdx >= 0
+          ? foundIdx
+          : typeof sessionData.queueIndex === 'number' && sessionData.queueIndex >= 0
+          ? Math.min(sessionData.queueIndex, Math.max(0, restoredQueue.length - 1))
           : 0;
         const restoredPos = typeof sessionData.playbackPositionSec === 'number' ? sessionData.playbackPositionSec : 0;
         const restoredDuration = restoredSong.durationMs ? Math.round(restoredSong.durationMs / 1000) : 0;
@@ -1298,7 +1489,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           currentTime: restoredPos,
           duration: restoredDuration,
           sessionPlayedSongIds: Array.isArray(sessionData.sessionPlayedSongIds)
-            ? sessionData.sessionPlayedSongIds
+            ? Array.from(new Set(sessionData.sessionPlayedSongIds))
             : [restoredSong.id],
           isShuffle: Boolean(sessionData.isShuffle),
           repeatMode: sessionData.repeatMode || 'OFF',
@@ -1313,7 +1504,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
         publishLocalPlaybackState(get, true);
 
-        // Requirement 5: If restored queue is empty or has fewer than 5 upcoming songs, replenish automatically
+        // If restored queue has fewer than 5 upcoming songs, fetch unplayed recommendations cleanly
         const upcomingCount = restoredQueue.length - 1 - restoredIndex;
         if (upcomingCount < 5 && restoredSong) {
           void fetchAndAppendAutoRecommendations(restoredSong, get, set);
@@ -1406,10 +1597,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         });
         return;
       }
+      autoQueueEpoch++;
+      const existingHistory = get().sessionPlayedSongIds || [];
+      const nextHistory = existingHistory.includes(song.id)
+        ? existingHistory
+        : [...existingHistory, song.id].slice(-500);
       set({
         queue: [song],
         queueIndex: 0,
-        sessionPlayedSongIds: [song.id],
+        sessionPlayedSongIds: nextHistory,
+        isLibraryExhausted: false,
+        exhaustionMessage: null,
       });
       executeLocalPlaySong(song, crossfade, 0, 0);
 
@@ -1495,16 +1693,29 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         });
         return;
       }
-      const targetIndex = Math.max(0, Math.min(startIndex, songs.length - 1));
-      const target = songs[targetIndex] || songs[0];
+      autoQueueEpoch++;
+      const requestedTarget = songs[Math.max(0, Math.min(startIndex, songs.length - 1))] || songs[0];
+      const uniqueSongs = deduplicateClientSongs(songs);
+      const resolvedIndex = requestedTarget
+        ? Math.max(0, uniqueSongs.findIndex((s) => s.id === requestedTarget.id))
+        : 0;
+      const target = uniqueSongs[resolvedIndex] || uniqueSongs[0];
+      const existingHistory = get().sessionPlayedSongIds || [];
+      const nextHistory = target
+        ? existingHistory.includes(target.id)
+          ? existingHistory
+          : [...existingHistory, target.id].slice(-500)
+        : existingHistory;
       set({
-        queue: songs,
-        queueIndex: targetIndex,
-        sessionPlayedSongIds: target ? [target.id] : [],
+        queue: uniqueSongs,
+        queueIndex: resolvedIndex,
+        sessionPlayedSongIds: nextHistory,
+        isLibraryExhausted: false,
+        exhaustionMessage: null,
       });
       if (target) {
-        executeLocalPlaySong(target, false, 0, targetIndex);
-        if (songs.length - 1 - targetIndex < 5) {
+        executeLocalPlaySong(target, false, 0, resolvedIndex);
+        if (uniqueSongs.length - 1 - resolvedIndex < 5) {
           void fetchAndAppendAutoRecommendations(target, get, set);
         }
       }
@@ -1534,7 +1745,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         void session.sendRemoteCommand('TOGGLE_SHUFFLE');
         return;
       }
-      set((state) => ({ isShuffle: !state.isShuffle }));
+      set((state) => {
+        const nextShuffle = !state.isShuffle;
+        if (nextShuffle && state.queue.length > state.queueIndex + 2) {
+          const curIdx = Math.max(0, state.queueIndex);
+          const beforeAndCurrent = state.queue.slice(0, curIdx + 1);
+          const upcoming = fisherYatesShuffleClient(state.queue.slice(curIdx + 1));
+          return { isShuffle: true, queue: [...beforeAndCurrent, ...upcoming] };
+        }
+        return { isShuffle: nextShuffle };
+      });
       publishLocalPlaybackState(get, true);
       persistPlaybackSession(get, true);
     },
@@ -1590,14 +1810,26 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     startSongMix: async (song: Song) => {
-      get().playSong(song);
-      set({ sessionPlayedSongIds: [song.id] });
+      autoQueueEpoch++;
+      const existingHistory = get().sessionPlayedSongIds || [];
+      const nextHistory = existingHistory.includes(song.id)
+        ? existingHistory
+        : [...existingHistory, song.id].slice(-500);
+      set({
+        queue: [song],
+        queueIndex: 0,
+        sessionPlayedSongIds: nextHistory,
+        isLibraryExhausted: false,
+        exhaustionMessage: null,
+      });
+      executeLocalPlaySong(song, false, 0, 0);
       await fetchAndAppendAutoRecommendations(song, get, set);
     },
 
     addToQueue: (song: Song) => {
       const { queue } = get();
-      if (queue.some((s) => s.id === song.id)) return;
+      const canon = getCanonicalClientSongKey(song);
+      if (queue.some((s) => s.id === song.id || (canon && getCanonicalClientSongKey(s) === canon))) return;
       set({ queue: [...queue, song] });
       publishLocalPlaybackState(get, true);
       persistPlaybackSession(get, true);
@@ -1648,12 +1880,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     clearQueue: () => {
+      autoQueueEpoch++;
       const { currentSong } = get();
       if (currentSong) {
-        set({ queue: [currentSong], queueIndex: 0 });
+        set({ queue: [currentSong], queueIndex: 0, isLibraryExhausted: false, exhaustionMessage: null });
         void fetchAndAppendAutoRecommendations(currentSong, get, set);
       } else {
-        set({ queue: [], queueIndex: -1 });
+        set({ queue: [], queueIndex: -1, isLibraryExhausted: false, exhaustionMessage: null });
       }
       publishLocalPlaybackState(get, true);
       persistPlaybackSession(get, true);
@@ -1783,6 +2016,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     resetForGuest: () => {
+      autoQueueEpoch++;
       try {
         emitAudioSignal('PAUSE');
         webAudioPlayer.pause();
@@ -1798,6 +2032,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         currentSong: null,
         queue: [],
         queueIndex: 0,
+        sessionPlayedSongIds: [],
+        isLibraryExhausted: false,
+        exhaustionMessage: null,
         currentTime: 0,
         activeAudioVideoId: null,
         isAudioStreamMode: false,

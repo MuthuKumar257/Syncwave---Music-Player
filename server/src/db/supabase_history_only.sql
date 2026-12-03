@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS public.play_history (
 CREATE INDEX IF NOT EXISTS idx_play_history_user_played
     ON public.play_history (user_id, played_at DESC);
 
+CREATE INDEX IF NOT EXISTS idx_play_history_user_song_played
+    ON public.play_history (user_id, song_id, played_at DESC);
+
 CREATE TABLE IF NOT EXISTS public.listening_events (
     id BIGSERIAL PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -35,6 +38,21 @@ CREATE TABLE IF NOT EXISTS public.listening_events (
 
 CREATE INDEX IF NOT EXISTS idx_listening_events_user_time
     ON public.listening_events (user_id, timestamp DESC);
+
+CREATE INDEX IF NOT EXISTS idx_listening_events_user_song_time
+    ON public.listening_events (user_id, song_id, timestamp DESC);
+
+CREATE TABLE IF NOT EXISTS public.playback_sessions (
+    user_id TEXT PRIMARY KEY,
+    current_song JSONB,
+    upcoming_queue JSONB NOT NULL DEFAULT '[]'::jsonb,
+    queue_index INT NOT NULL DEFAULT 0,
+    playback_position_sec DOUBLE PRECISION NOT NULL DEFAULT 0,
+    is_shuffle BOOLEAN NOT NULL DEFAULT FALSE,
+    repeat_mode TEXT NOT NULL DEFAULT 'OFF',
+    played_cycle_ids TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 CREATE TABLE IF NOT EXISTS public.schedule_history (
     id BIGSERIAL PRIMARY KEY,

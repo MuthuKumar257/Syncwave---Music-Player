@@ -43,10 +43,13 @@ interface PlayerState {
   sessionPlayedTrackIds: string[];
   isRestoringSession: boolean;
   isGeneratingQueue: boolean;
+  isLibraryExhausted: boolean;
+  exhaustionMessage: string | null;
 
   // Actions
   restorePlaybackSession: () => Promise<void>;
   persistCurrentSession: (immediate?: boolean) => void;
+  startFreshCycle: () => Promise<void>;
   playTrack: (track: Track, queue?: Track[]) => Promise<void>;
   togglePlayPause: () => Promise<void>;
   playNext: () => Promise<void>;
@@ -100,8 +103,11 @@ export function computeNextMobileTrack(
 
   if (isShuffle) {
     if (queue.length <= 1) return repeatMode === 'ALL' ? queue[0] : null;
-    const nextIdx = (currentIndex + 1) % queue.length;
-    return queue[nextIdx] || null;
+    const nextIdx = currentIndex + 1;
+    if (nextIdx < queue.length) {
+      return queue[nextIdx] || null;
+    }
+    return repeatMode === 'ALL' ? queue[0] || null : null;
   }
 
   const nextIdx = currentIndex + 1;
@@ -146,7 +152,47 @@ export interface MobilePersistedSession {
 }
 
 let lastMobileSessionPersistAt = 0;
+let lastMobileServerSyncAt = 0;
 let persistMobileSessionTimeoutId: ReturnType<typeof setTimeout> | null = null;
+
+function getCanonicalMobileTrackKey(track: { title?: string; artist?: string; composer?: string; sourceUrl?: string }): string {
+  const normTitle = (track.title || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, '')
+    .replace(/[^a-z0-9\u0900-\u0FFF]/g, '');
+  const creator = (track.composer || track.artist || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, '')
+    .replace(/[^a-z0-9]/g, '');
+  if (normTitle && creator) return `${normTitle}::${creator}`;
+  if (normTitle) return normTitle;
+  return (track.sourceUrl || '').trim();
+}
+
+function deduplicateMobileTracks(tracks: Track[]): Track[] {
+  const seenIds = new Set<string>();
+  const seenCanonicals = new Set<string>();
+  const out: Track[] = [];
+  for (const t of tracks) {
+    if (!t || !t.id) continue;
+    if (seenIds.has(t.id)) continue;
+    const canon = getCanonicalMobileTrackKey(t);
+    if (canon && seenCanonicals.has(canon)) continue;
+    seenIds.add(t.id);
+    if (canon) seenCanonicals.add(canon);
+    out.push(t);
+  }
+  return out;
+}
+
+function fisherYatesShuffleMobile<T>(items: T[]): T[] {
+  const arr = items.slice();
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
 const persistMobilePlaybackSession = (get: () => PlayerState, immediate = false) => {
   const save = async () => {
@@ -166,6 +212,21 @@ const persistMobilePlaybackSession = (get: () => PlayerState, immediate = false)
         savedAt: Date.now(),
       };
       await AsyncStorage.setItem(PLAYBACK_SESSION_STORAGE_KEY, JSON.stringify(sessionData));
+
+      const token = await AsyncStorage.getItem('syncwave_auth_token');
+      const nowMs = Date.now();
+      if (token && (immediate || nowMs - lastMobileServerSyncAt > 15000)) {
+        lastMobileServerSyncAt = nowMs;
+        void recommendationApi.savePersistedPlaybackSession({
+          currentSong: state.currentTrack,
+          queue: state.queue.slice(0, 100),
+          queueIndex: state.queueIndex,
+          playbackPositionSec: Math.max(0, Math.round(state.position)),
+          isShuffle: state.isShuffle,
+          repeatMode: state.repeatMode,
+          playedCycleIds: (state.sessionPlayedTrackIds || []).slice(-500),
+        });
+      }
     } catch {}
   };
 
@@ -198,141 +259,186 @@ const persistMobilePlaybackSession = (get: () => PlayerState, immediate = false)
 let mobileSleepTimerIntervalId: any = null;
 let mobileSleepTimerEndsAt: number | null = null;
 
-let isFetchingAutoQueue = false;
+let inFlightAutoQueuePromise: Promise<void> | null = null;
+let mobileAutoQueueEpoch = 0;
 
 const fetchAndAppendAutoRecommendations = async (
   referenceTrack: Track,
   get: () => PlayerState,
-  set: (partial: Partial<PlayerState> | ((state: PlayerState) => Partial<PlayerState>)) => void
-) => {
-  if (isFetchingAutoQueue) return;
-  isFetchingAutoQueue = true;
-  set({ isGeneratingQueue: true });
-  if (typeof __DEV__ !== 'undefined' && __DEV__) {
-    console.log(`[usePlayerStore Mobile] Queue generation started for track: "${referenceTrack.title}" (${referenceTrack.id})`);
+  set: (partial: Partial<PlayerState> | ((state: PlayerState) => Partial<PlayerState>)) => void,
+  options?: { allowCycleReset?: boolean }
+): Promise<void> => {
+  if (inFlightAutoQueuePromise) {
+    if (!options?.allowCycleReset) {
+      return inFlightAutoQueuePromise;
+    }
+    try {
+      await inFlightAutoQueuePromise;
+    } catch {}
   }
 
-  try {
-    const s = get();
-    const playedSet = new Set(s.sessionPlayedTrackIds || []);
-    playedSet.add(referenceTrack.id);
-    const existingQueueIds = new Set(s.queue.map((t) => t.id));
-    const excludeIds = Array.from(new Set([...playedSet, ...existingQueueIds]));
+  const requestEpoch = mobileAutoQueueEpoch;
+  set({ isGeneratingQueue: true });
 
-    const recommendations = await recommendationApi.getAutoQueueRecommendations({
-      songId: referenceTrack.id,
-      songTitle: referenceTrack.title,
-      artist: referenceTrack.artist,
-      director: referenceTrack.composer,
-      language: referenceTrack.language,
-      excludeIds,
-      limit: 20,
-    });
+  const task = (async () => {
+    try {
+      const s = get();
+      const playedSet = new Set(s.sessionPlayedTrackIds || []);
+      playedSet.add(referenceTrack.id);
+      const existingQueueIds = new Set(s.queue.map((t) => t.id));
+      const excludeIds = Array.from(new Set([...playedSet, ...existingQueueIds]));
 
-    if (typeof __DEV__ !== 'undefined' && __DEV__) {
-      console.log(`[usePlayerStore Mobile] Recommendation API response received: ${recommendations.length} tracks`);
-    }
+      let recommendations: Track[] = [];
+      let backendReportedExhausted = false;
+      let backendMessage: string | null = null;
 
-    const userLangs = useRecommendationStore.getState().selectedLanguages?.length > 0
-      ? useRecommendationStore.getState().selectedLanguages
-      : useRecommendationStore.getState().preferences?.preferredLanguages || [];
+      recommendationApi._lastAutoQueuePlan = null;
+      recommendations = await recommendationApi.getAutoQueueRecommendations({
+        songId: referenceTrack.id,
+        songTitle: referenceTrack.title,
+        artist: referenceTrack.artist,
+        director: referenceTrack.composer,
+        language: referenceTrack.language,
+        excludeIds,
+        limit: 20,
+        isShuffle: s.isShuffle,
+        allowCycleReset: Boolean(options?.allowCycleReset),
+      });
 
-    const validRecommendations = recommendations.filter((item: Track) => {
-      if (userLangs.length > 0 && !isTrackLanguageEligible(item, userLangs)) {
-        if (typeof __DEV__ !== 'undefined' && __DEV__) {
-          console.log(`[usePlayerStore Mobile] Dropped recommendation "${item.title}" outside user languages (${item.language})`);
-        }
-        return false;
+      const lastPlan = recommendationApi._lastAutoQueuePlan as
+        | { songId?: string; libraryExhausted?: boolean; message?: string }
+        | null;
+      if (lastPlan && lastPlan.songId === referenceTrack.id) {
+        backendReportedExhausted = Boolean(lastPlan.libraryExhausted);
+        backendMessage = lastPlan.message || null;
       }
-      return true;
-    });
 
-    const freshQueue = get().queue;
-    const freshQueueIds = new Set(freshQueue.map((t) => t.id));
-    const currentPlayed = new Set(get().sessionPlayedTrackIds || []);
-    const seenCandidateIds = new Set<string>();
+      if (requestEpoch !== mobileAutoQueueEpoch) return;
 
-    const uniqueNew: Track[] = [];
-    let duplicatesFiltered = 0;
+      const userLangs = useRecommendationStore.getState().selectedLanguages?.length > 0
+        ? useRecommendationStore.getState().selectedLanguages
+        : useRecommendationStore.getState().preferences?.preferredLanguages || [];
 
-    for (const item of validRecommendations) {
-      if (freshQueueIds.has(item.id) || currentPlayed.has(item.id) || seenCandidateIds.has(item.id)) {
-        duplicatesFiltered++;
-      } else {
+      const validRecommendations = recommendations.filter((item: Track) => {
+        if (userLangs.length > 0 && !isTrackLanguageEligible(item, userLangs)) {
+          return false;
+        }
+        return true;
+      });
+
+      const freshQueue = get().queue;
+      const freshQueueIds = new Set(freshQueue.map((t) => t.id));
+      const freshQueueCanonicals = new Set(freshQueue.map((t) => getCanonicalMobileTrackKey(t)));
+      const currentPlayed = new Set(get().sessionPlayedTrackIds || []);
+      const seenCandidateIds = new Set<string>();
+      const seenCanonicals = new Set<string>();
+
+      const uniqueNew: Track[] = [];
+
+      for (const item of validRecommendations) {
+        const canon = getCanonicalMobileTrackKey(item);
+        if (
+          freshQueueIds.has(item.id) ||
+          currentPlayed.has(item.id) ||
+          seenCandidateIds.has(item.id) ||
+          (canon && (freshQueueCanonicals.has(canon) || seenCanonicals.has(canon)))
+        ) {
+          continue;
+        }
         seenCandidateIds.add(item.id);
+        if (canon) seenCanonicals.add(canon);
         uniqueNew.push(item);
       }
-    }
 
-    if (typeof __DEV__ !== 'undefined' && __DEV__) {
-      console.log(`[usePlayerStore Mobile] Number of duplicate songs filtered: ${duplicatesFiltered}`);
-      console.log(`[usePlayerStore Mobile] Number of valid songs added to queue: ${uniqueNew.length}`);
-    }
+      // Fallback ONLY when backend did not report exhaustion and uniqueNew came back empty while offline
+      // Never repeat already played tracks to pad a small library!
+      if (!backendReportedExhausted && uniqueNew.length === 0 && typeof recommendationApi.getBaseFeed === 'function') {
+        try {
+          const baseFeed = await recommendationApi.getBaseFeed();
+          if (requestEpoch !== mobileAutoQueueEpoch) return;
+          const catalogCandidates: Track[] = [
+            ...(baseFeed?.allAvailable || []),
+            ...(baseFeed?.recommended || []),
+            ...(baseFeed?.trending || []),
+            ...(baseFeed?.popularSongs || [])
+          ];
 
-    // Fallback: If recommendation API returned insufficient tracks, replenish from shuffled catalogue in user's languages
-    if (uniqueNew.length < 5) {
-      try {
-        const baseFeed = await recommendationApi.getBaseFeed();
-        const catalogCandidates: Track[] = [
-          ...(baseFeed.allAvailable || []),
-          ...(baseFeed.recommended || []),
-          ...(baseFeed.trending || []),
-          ...(baseFeed.popularSongs || [])
-        ];
-
-        const eligibleCatalog = catalogCandidates.filter((item: Track) => {
-          if (userLangs.length > 0 && !isTrackLanguageEligible(item, userLangs)) {
-            return false;
-          }
-          return true;
-        });
-
-        // Filter out tracks already in the active queue, already added to uniqueNew, or in currentPlayed
-        let pool = eligibleCatalog.filter(
-          (t) => !freshQueueIds.has(t.id) && !seenCandidateIds.has(t.id) && !currentPlayed.has(t.id)
-        );
-
-        // If eligible unplayed catalogue is exhausted, reset candidate played-exclusion so songs can cycle
-        if (pool.length === 0) {
-          if (typeof __DEV__ !== 'undefined' && __DEV__) {
-            console.log('[usePlayerStore Mobile] Eligible catalogue exhausted. Cycling shuffled catalogue songs.');
-          }
-          pool = eligibleCatalog.filter(
-            (t) => !freshQueueIds.has(t.id) && !seenCandidateIds.has(t.id) && t.id !== referenceTrack.id
+          const eligibleCatalog = deduplicateMobileTracks(
+            catalogCandidates.filter((item: Track) => {
+              if (userLangs.length > 0 && !isTrackLanguageEligible(item, userLangs)) {
+                return false;
+              }
+              return true;
+            })
           );
-        }
 
-        // Shuffle pool for varied listening
-        const shuffledPool = pool.sort(() => Math.random() - 0.5);
-        for (const item of shuffledPool) {
-          if (!seenCandidateIds.has(item.id)) {
-            seenCandidateIds.add(item.id);
-            uniqueNew.push(item);
-            if (uniqueNew.length >= 10) break;
+          const unplayedPool = eligibleCatalog.filter((t) => {
+            const canon = getCanonicalMobileTrackKey(t);
+            return (
+              !freshQueueIds.has(t.id) &&
+              !seenCandidateIds.has(t.id) &&
+              !currentPlayed.has(t.id) &&
+              (!canon || (!freshQueueCanonicals.has(canon) && !seenCanonicals.has(canon)))
+            );
+          });
+
+          const shuffledPool = fisherYatesShuffleMobile(unplayedPool);
+          for (const item of shuffledPool) {
+            const canon = getCanonicalMobileTrackKey(item);
+            if (!seenCandidateIds.has(item.id)) {
+              seenCandidateIds.add(item.id);
+              if (canon) seenCanonicals.add(canon);
+              uniqueNew.push(item);
+              if (uniqueNew.length >= 10) break;
+            }
           }
-        }
-      } catch (catErr) {
-        console.warn('[usePlayerStore Mobile] Catalogue fallback fetch error:', catErr);
-      }
-    }
 
-    if (uniqueNew.length > 0) {
-      set({
-        queue: [...freshQueue, ...uniqueNew],
-        isGeneratingQueue: false
-      });
-      syncActiveToServer(get);
-      persistMobilePlaybackSession(get, true);
-    } else {
+          if (eligibleCatalog.length > 0 && unplayedPool.length === 0 && uniqueNew.length === 0) {
+            backendReportedExhausted = true;
+            backendMessage =
+              'You have played all eligible songs in this listening cycle. Start a fresh cycle to replay shuffled tracks.';
+          }
+        } catch (catErr) {
+          console.warn('[usePlayerStore Mobile] Catalogue fallback fetch error:', catErr);
+        }
+      }
+
+      if (requestEpoch !== mobileAutoQueueEpoch) return;
+
+      const finalNew = s.isShuffle ? fisherYatesShuffleMobile(uniqueNew) : uniqueNew;
+
+      if (finalNew.length > 0) {
+        const latestQueue = get().queue;
+        const latestIds = new Set(latestQueue.map((q) => q.id));
+        const safeAppend = finalNew.filter((t) => !latestIds.has(t.id));
+        set({
+          queue: [...latestQueue, ...safeAppend],
+          isGeneratingQueue: false,
+          isLibraryExhausted: false,
+          exhaustionMessage: null,
+        });
+        syncActiveToServer(get);
+        persistMobilePlaybackSession(get, true);
+      } else {
+        set({
+          isGeneratingQueue: false,
+          isLibraryExhausted: backendReportedExhausted,
+          exhaustionMessage: backendReportedExhausted
+            ? backendMessage || 'Listening cycle complete. Start a fresh cycle to replay eligible tracks.'
+            : null,
+        });
+      }
+    } catch (err: any) {
+      console.error('[usePlayerStore Mobile] Queue generation failure:', err?.message || err);
+      set({ isGeneratingQueue: false });
+    } finally {
+      inFlightAutoQueuePromise = null;
       set({ isGeneratingQueue: false });
     }
-  } catch (err: any) {
-    console.error('[usePlayerStore Mobile] Queue generation failure:', err?.message || err);
-    set({ isGeneratingQueue: false });
-  } finally {
-    isFetchingAutoQueue = false;
-    set({ isGeneratingQueue: false });
-  }
+  })();
+
+  inFlightAutoQueuePromise = task;
+  return task;
 };
 
 interface MobilePlayTrackingState {
@@ -340,6 +446,7 @@ interface MobilePlayTrackingState {
   accumulatedListeningSec: number;
   lastProgressTimestamp: number;
   hasCountedPlay: boolean;
+  hasRecordedCompletion: boolean;
   isReplay: boolean;
   unreportedDurationSec: number;
 }
@@ -349,6 +456,7 @@ const mobilePlayTracking: MobilePlayTrackingState = {
   accumulatedListeningSec: 0,
   lastProgressTimestamp: 0,
   hasCountedPlay: false,
+  hasRecordedCompletion: false,
   isReplay: false,
   unreportedDurationSec: 0,
 };
@@ -384,19 +492,21 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     mobilePlayTracking.accumulatedListeningSec = 0;
     mobilePlayTracking.lastProgressTimestamp = Date.now();
     mobilePlayTracking.hasCountedPlay = false;
+    mobilePlayTracking.hasRecordedCompletion = false;
     mobilePlayTracking.isReplay = isReplay;
     mobilePlayTracking.unreportedDurationSec = 0;
 
-    const targetQueue = queue.length > 0 ? queue : [track];
+    const dedupedInputQueue = deduplicateMobileTracks(queue);
+    const targetQueue = dedupedInputQueue.length > 0 ? dedupedInputQueue : [track];
     const index =
-      typeof forcedIndex === 'number' && forcedIndex >= 0
+      typeof forcedIndex === 'number' && forcedIndex >= 0 && forcedIndex < targetQueue.length && targetQueue[forcedIndex]?.id === track.id
         ? forcedIndex
         : targetQueue.findIndex((t) => t.id === track.id);
 
     const currentSessionIds = get().sessionPlayedTrackIds || [];
     const updatedSessionIds = currentSessionIds.includes(track.id)
       ? currentSessionIds
-      : [...currentSessionIds, track.id];
+      : [...currentSessionIds, track.id].slice(-500);
 
     set({
       currentTrack: track,
@@ -491,6 +601,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
             sessionPlayedTrackIds: updatedSessionIds,
           });
           await audioManager.playTrack(refreshedNext, refreshedQueue);
+          syncActiveToServer(get);
+          persistMobilePlaybackSession(get, true);
+        } else {
+          set({
+            isPlaying: false,
+            playbackIntent: 'pause',
+            playbackStatus: 'PAUSED',
+          });
           syncActiveToServer(get);
           persistMobilePlaybackSession(get, true);
         }
@@ -666,6 +784,28 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       },
       onQueueEnded: () => {
         const s = get();
+        if (
+          s.currentTrack &&
+          mobilePlayTracking.currentTrack?.id === s.currentTrack.id &&
+          !mobilePlayTracking.hasRecordedCompletion
+        ) {
+          mobilePlayTracking.hasRecordedCompletion = true;
+          const director = s.currentTrack.composer || s.currentTrack.artist;
+          if (typeof recommendationApi.recordSupabaseHistory === 'function') {
+            recommendationApi
+              .recordSupabaseHistory({
+                songId: s.currentTrack.id,
+                songTitle: s.currentTrack.title,
+                artistName: s.currentTrack.artist,
+                musicDirector: director,
+                language: s.currentTrack.language,
+                durationListenedMs: Math.round(mobilePlayTracking.accumulatedListeningSec * 1000),
+                completed: true,
+                isReplay: mobilePlayTracking.isReplay,
+              })
+              .catch(() => {});
+          }
+        }
         if (s.repeatMode === 'ONE' && s.currentTrack) {
           void audioManager.seekTo(0);
           void audioManager.resume();
@@ -712,24 +852,67 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     sleepTimerRemainingSec: 0,
     isRestoringSession: false,
     isGeneratingQueue: false,
+    isLibraryExhausted: false,
+    exhaustionMessage: null,
 
     persistCurrentSession: (immediate = false) => persistMobilePlaybackSession(get, immediate),
+
+    startFreshCycle: async () => {
+      mobileAutoQueueEpoch++;
+      const { currentTrack, queue } = get();
+      const keepIds = currentTrack ? [currentTrack.id] : [];
+      if (typeof recommendationApi.resetAutoQueueCycle === 'function') {
+        await recommendationApi.resetAutoQueueCycle(keepIds);
+      }
+      set({
+        sessionPlayedTrackIds: keepIds,
+        isLibraryExhausted: false,
+        exhaustionMessage: null,
+      });
+      const refTrack = currentTrack || queue[queue.length - 1];
+      if (refTrack) {
+        await fetchAndAppendAutoRecommendations(refTrack, get, set, { allowCycleReset: true });
+      }
+      persistMobilePlaybackSession(get, true);
+    },
 
     restorePlaybackSession: async () => {
       if (get().currentTrack) return;
       set({ isRestoringSession: true });
       try {
+        let session: MobilePersistedSession | null = null;
         const raw = await AsyncStorage.getItem(PLAYBACK_SESSION_STORAGE_KEY);
-        if (!raw) return;
-        const session: MobilePersistedSession = JSON.parse(raw);
+        if (raw) {
+          session = JSON.parse(raw) as MobilePersistedSession;
+        } else if (typeof recommendationApi.getPersistedPlaybackSession === 'function') {
+          const remoteSession = await recommendationApi.getPersistedPlaybackSession();
+          if (remoteSession && remoteSession.currentSong) {
+            session = {
+              lastPlayedSongId: remoteSession.currentSong.id,
+              currentTrack: remoteSession.currentSong,
+              positionSec: remoteSession.playbackPositionSec || 0,
+              isPlaying: false,
+              queue: remoteSession.queue || [remoteSession.currentSong],
+              queueIndex: remoteSession.queueIndex || 0,
+              sessionPlayedTrackIds: remoteSession.playedCycleIds || [remoteSession.currentSong.id],
+              isShuffle: Boolean(remoteSession.isShuffle),
+              repeatMode: remoteSession.repeatMode || 'OFF',
+              savedAt: Date.now(),
+            };
+          }
+        }
         if (!session || !session.currentTrack) return;
 
         const restoredTrack = session.currentTrack;
-        const restoredQueue = Array.isArray(session.queue) && session.queue.length > 0
+        const rawRestoredQueue = Array.isArray(session.queue) && session.queue.length > 0
           ? session.queue
           : [restoredTrack];
-        const restoredIndex = typeof session.queueIndex === 'number' && session.queueIndex >= 0
-          ? session.queueIndex
+        const restoredQueue = deduplicateMobileTracks(rawRestoredQueue);
+        const foundIdx = restoredQueue.findIndex((t) => t.id === restoredTrack.id);
+        const restoredIndex = foundIdx >= 0
+          ? foundIdx
+          : typeof session.queueIndex === 'number' && session.queueIndex >= 0
+          ? Math.min(session.queueIndex, Math.max(0, restoredQueue.length - 1))
           : 0;
         const restoredPos = typeof session.positionSec === 'number' ? session.positionSec : 0;
         const restoredDuration = restoredTrack.durationMs ? Math.round(restoredTrack.durationMs / 1000) : 0;
@@ -741,7 +924,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           position: restoredPos,
           duration: restoredDuration,
           sessionPlayedTrackIds: Array.isArray(session.sessionPlayedTrackIds)
-            ? session.sessionPlayedTrackIds
+            ? Array.from(new Set(session.sessionPlayedTrackIds))
             : [restoredTrack.id],
           isShuffle: Boolean(session.isShuffle),
           repeatMode: session.repeatMode || 'OFF',
@@ -754,7 +937,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
         syncActiveToServer(get);
 
-        // Requirement 5: If restored queue is empty or has fewer than 5 upcoming songs, replenish automatically
+        // If restored queue has fewer than 5 upcoming songs, replenish unplayed tracks
         const upcomingCount = restoredQueue.length - 1 - restoredIndex;
         if (upcomingCount < 5 && restoredTrack) {
           void fetchAndAppendAutoRecommendations(restoredTrack, get, set);
@@ -767,10 +950,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     playTrack: async (track: Track, queue?: Track[]) => {
-      const isSingleTrackPlay = !queue || queue.length <= 1;
-      if (isSingleTrackPlay) {
-        set({ sessionPlayedTrackIds: [track.id] });
-      }
+      mobileAutoQueueEpoch++;
+      const currentPlayed = get().sessionPlayedTrackIds || [];
+      const updatedPlayed = currentPlayed.includes(track.id)
+        ? currentPlayed
+        : [...currentPlayed, track.id].slice(-500);
+      set({
+        sessionPlayedTrackIds: updatedPlayed,
+        isLibraryExhausted: false,
+        exhaustionMessage: null,
+      });
       const session = usePlaybackSessionStore.getState();
       if (session.isRemoteMode) {
         const targetQueue = queue && queue.length > 0 ? queue : [track];
@@ -840,7 +1029,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         void session.sendRemoteCommand('TOGGLE_SHUFFLE');
         return;
       }
-      set((state) => ({ isShuffle: !state.isShuffle }));
+      set((state) => {
+        const nextShuffle = !state.isShuffle;
+        if (nextShuffle && state.queue.length > state.queueIndex + 2) {
+          const curIdx = Math.max(0, state.queueIndex);
+          const beforeAndCurrent = state.queue.slice(0, curIdx + 1);
+          const upcoming = fisherYatesShuffleMobile(state.queue.slice(curIdx + 1));
+          return { isShuffle: true, queue: [...beforeAndCurrent, ...upcoming] };
+        }
+        return { isShuffle: nextShuffle };
+      });
       syncActiveToServer(get);
       persistMobilePlaybackSession(get, true);
     },
@@ -868,7 +1066,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         });
         return;
       }
-      set({ queue: tracks });
+      set({ queue: deduplicateMobileTracks(tracks) });
       syncActiveToServer(get);
       persistMobilePlaybackSession(get, true);
     },
@@ -879,7 +1077,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         void get().playTrack(track, [track]);
         return;
       }
-      if (current.some((t) => t.id === track.id)) return;
+      const canon = getCanonicalMobileTrackKey(track);
+      if (current.some((t) => t.id === track.id || (canon && getCanonicalMobileTrackKey(t) === canon))) return;
       set({ queue: [...current, track] });
       syncActiveToServer(get);
       persistMobilePlaybackSession(get, true);
@@ -893,7 +1092,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         return;
       }
       const existingIds = new Set(current.map((t) => t.id));
-      const toAdd = tracks.filter((t) => !existingIds.has(t.id));
+      const existingCanonicals = new Set(current.map((t) => getCanonicalMobileTrackKey(t)));
+      const toAdd = deduplicateMobileTracks(tracks).filter((t) => {
+        const canon = getCanonicalMobileTrackKey(t);
+        return !existingIds.has(t.id) && (!canon || !existingCanonicals.has(canon));
+      });
       if (toAdd.length === 0) return;
       set({ queue: [...current, ...toAdd] });
       syncActiveToServer(get);
@@ -929,8 +1132,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     startSongMix: async (track: Track) => {
+      mobileAutoQueueEpoch++;
       await get().playTrack(track, [track]);
-      set({ sessionPlayedTrackIds: [track.id] });
       await fetchAndAppendAutoRecommendations(track, get, set);
     },
 
@@ -1127,12 +1330,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     clearQueue: () => {
+      mobileAutoQueueEpoch++;
       const { currentTrack } = get();
       if (currentTrack) {
-        set({ queue: [currentTrack], queueIndex: 0 });
+        set({ queue: [currentTrack], queueIndex: 0, isLibraryExhausted: false, exhaustionMessage: null });
         void fetchAndAppendAutoRecommendations(currentTrack, get, set);
       } else {
-        set({ queue: [], queueIndex: -1 });
+        set({ queue: [], queueIndex: -1, isLibraryExhausted: false, exhaustionMessage: null });
       }
       syncActiveToServer(get);
       persistMobilePlaybackSession(get, true);
@@ -1174,6 +1378,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     resetForGuest: async () => {
+      mobileAutoQueueEpoch++;
       try {
         if (typeof audioManager.pause === 'function') {
           await audioManager.pause();
@@ -1196,7 +1401,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         queueIndex: -1,
         isMiniPlayerVisible: false,
         isQueueSheetVisible: false,
-        sessionPlayedTrackIds: []
+        sessionPlayedTrackIds: [],
+        isLibraryExhausted: false,
+        exhaustionMessage: null,
       });
     },
   };

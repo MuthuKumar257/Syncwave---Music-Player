@@ -30,7 +30,10 @@ export const QueueScreen: React.FC = () => {
     removeFromQueue,
     reorderQueue,
     clearQueue,
-    isGeneratingQueue
+    isGeneratingQueue,
+    isLibraryExhausted,
+    exhaustionMessage,
+    startFreshCycle
   } = usePlayerStore();
 
   const nextTrack = getNextTrack();
@@ -231,6 +234,25 @@ export const QueueScreen: React.FC = () => {
           ) : (
             <View style={styles.emptyBox}>
               <Text style={styles.emptyText}>No upcoming songs in the queue.</Text>
+            </View>
+          )}
+
+          {isLibraryExhausted && queueIndex >= queue.length - 1 && (
+            <View style={styles.cycleCompleteCard}>
+              <Text style={styles.cycleCompleteTitle}>Listening cycle complete</Text>
+              <Text style={styles.cycleCompleteSubtitle}>
+                {exhaustionMessage ||
+                  'All unique eligible songs in this library cycle have been played without repetition.'}
+              </Text>
+              <TouchableOpacity
+                style={styles.freshCycleButton}
+                onPress={() => {
+                  void startFreshCycle();
+                }}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.freshCycleButtonText}>Start Fresh Cycle</Text>
+              </TouchableOpacity>
             </View>
           )}
         </View>
@@ -444,5 +466,38 @@ const styles = StyleSheet.create({
   emptyText: {
     ...Typography.caption,
     color: Colors.textTertiary
+  },
+  cycleCompleteCard: {
+    marginTop: Spacing.md,
+    padding: Spacing.lg,
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceElevated,
+    borderRadius: Radius.card,
+    borderWidth: 1,
+    borderColor: Colors.hairline,
+    gap: 6
+  },
+  cycleCompleteTitle: {
+    ...Typography.bodySmall,
+    color: Colors.textPrimary,
+    fontWeight: '700'
+  },
+  cycleCompleteSubtitle: {
+    ...Typography.caption,
+    color: Colors.textTertiary,
+    textAlign: 'center'
+  },
+  freshCycleButton: {
+    marginTop: 6,
+    backgroundColor: Colors.accent,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: Radius.control
+  },
+  freshCycleButtonText: {
+    ...Typography.bodySmall,
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 12
   }
 });

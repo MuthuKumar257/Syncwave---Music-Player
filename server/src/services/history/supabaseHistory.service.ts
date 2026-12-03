@@ -4,7 +4,8 @@ import {
   syncStore,
   PlayHistoryRecord,
   ListeningEventRecord,
-  ScheduleHistoryRecord
+  ScheduleHistoryRecord,
+  PersistedPlaybackSessionRecord
 } from '../../db/store';
 
 export interface SupabaseHistoryStatus {
@@ -26,6 +27,14 @@ const isTestEnv = () =>
 export class SupabaseHistoryService {
   private static runtimeConfig: SupabaseRuntimeConfig | null = null;
   private static warnedMissingTables = new Set<string>();
+  private static recentPlayRows = new Map<
+    string,
+    { rowId?: number; playedAtMs: number; completed: boolean; durationListenedMs: number }
+  >();
+  private static inFlightHistoryWrites = new Map<
+    string,
+    Promise<{ record: PlayHistoryRecord; storedInSupabase: boolean }>
+  >();
 
   private static logSupabaseFallback(table: string, action: string, err: unknown): void {
     const message = err instanceof Error ? err.message : String(err);
@@ -186,7 +195,7 @@ export class SupabaseHistoryService {
   private static async supabaseRequest<T>(
     table: string,
     options: {
-      method?: 'GET' | 'POST' | 'DELETE';
+      method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
       query?: string;
       body?: unknown;
       prefer?: string;
@@ -227,54 +236,132 @@ export class SupabaseHistoryService {
     return text ? (JSON.parse(text) as T) : null;
   }
 
-  // --- PLAY HISTORY (Supabase with resilient Local Fallback) ---
+  // --- PLAY HISTORY (Supabase with resilient Local Fallback & Deduplication) ---
   static async recordPlayHistory(
     record: Omit<PlayHistoryRecord, 'id' | 'playedAt'> & { playedAt?: string }
   ): Promise<{ record: PlayHistoryRecord; storedInSupabase: boolean }> {
-    const now = record.playedAt || new Date().toISOString();
-    let localRecord = syncStore.recordPlayHistory(record);
-
-    if (this.isConfigured()) {
-      try {
-        const rows = await this.supabaseRequest<any[]>('play_history', {
-          method: 'POST',
-          prefer: 'return=representation',
-          body: {
-            user_id: record.userId,
-            song_id: record.songId,
-            song_title: record.songTitle,
-            artist_name: record.artistName,
-            duration_listened_ms: record.durationListenedMs,
-            completed: record.completed,
-            client_platform: record.clientPlatform,
-            played_at: now
-          }
-        });
-
-        const row = rows?.[0];
-        return {
-          storedInSupabase: true,
-          record: {
-            id: row?.id || localRecord.id,
-            userId: row?.user_id || record.userId,
-            songId: row?.song_id || record.songId,
-            songTitle: row?.song_title || record.songTitle,
-            artistName: row?.artist_name || record.artistName,
-            playedAt: row?.played_at || now,
-            durationListenedMs: Number(row?.duration_listened_ms ?? record.durationListenedMs),
-            completed: Boolean(row?.completed ?? record.completed),
-            clientPlatform: row?.client_platform || record.clientPlatform
-          }
-        };
-      } catch (err) {
-        this.logSupabaseFallback('play_history', 'insert into', err);
-      }
+    const dedupKey = `${record.userId}::${record.songId}::${record.completed ? '1' : '0'}`;
+    if (this.inFlightHistoryWrites.has(dedupKey)) {
+      return this.inFlightHistoryWrites.get(dedupKey)!;
     }
 
-    return {
-      storedInSupabase: false,
-      record: localRecord
-    };
+    const writeTask = (async (): Promise<{ record: PlayHistoryRecord; storedInSupabase: boolean }> => {
+      const now = record.playedAt || new Date().toISOString();
+      const nowMs = new Date(now).getTime();
+      const sessionKey = `${record.userId}::${record.songId}`;
+      const existingRecent = this.recentPlayRows.get(sessionKey);
+      const shouldUpgradeRecent = Boolean(
+        existingRecent &&
+          !existingRecent.completed &&
+          Math.abs(nowMs - existingRecent.playedAtMs) < 10 * 60 * 1000
+      );
+
+      let localRecord = syncStore.recordPlayHistory(record);
+
+      if (this.isConfigured()) {
+        try {
+          if (shouldUpgradeRecent && existingRecent?.rowId) {
+            const nextDuration = Math.max(
+              existingRecent.durationListenedMs,
+              record.durationListenedMs
+            );
+            const rows = await this.supabaseRequest<any[]>('play_history', {
+              method: 'PATCH',
+              query: `id=eq.${existingRecent.rowId}`,
+              prefer: 'return=representation',
+              body: {
+                duration_listened_ms: nextDuration,
+                completed: Boolean(record.completed),
+                played_at: record.completed ? now : new Date(existingRecent.playedAtMs).toISOString()
+              }
+            });
+            const row = rows?.[0];
+            this.recentPlayRows.set(sessionKey, {
+              rowId: row?.id || existingRecent.rowId,
+              playedAtMs: record.completed ? nowMs : existingRecent.playedAtMs,
+              completed: Boolean(row?.completed ?? record.completed),
+              durationListenedMs: nextDuration
+            });
+            return {
+              storedInSupabase: true,
+              record: {
+                id: row?.id || existingRecent.rowId || localRecord.id,
+                userId: row?.user_id || record.userId,
+                songId: row?.song_id || record.songId,
+                songTitle: row?.song_title || record.songTitle,
+                artistName: row?.artist_name || record.artistName,
+                playedAt: row?.played_at || now,
+                durationListenedMs: Number(row?.duration_listened_ms ?? nextDuration),
+                completed: Boolean(row?.completed ?? record.completed),
+                clientPlatform: row?.client_platform || record.clientPlatform
+              }
+            };
+          }
+
+          const rows = await this.supabaseRequest<any[]>('play_history', {
+            method: 'POST',
+            prefer: 'return=representation',
+            body: {
+              user_id: record.userId,
+              song_id: record.songId,
+              song_title: record.songTitle,
+              artist_name: record.artistName,
+              duration_listened_ms: record.durationListenedMs,
+              completed: record.completed,
+              client_platform: record.clientPlatform,
+              played_at: now
+            }
+          });
+
+          const row = rows?.[0];
+          this.recentPlayRows.set(sessionKey, {
+            rowId: row?.id ? Number(row.id) : undefined,
+            playedAtMs: nowMs,
+            completed: Boolean(row?.completed ?? record.completed),
+            durationListenedMs: Number(row?.duration_listened_ms ?? record.durationListenedMs)
+          });
+          if (this.recentPlayRows.size > 1000) {
+            const firstKey = this.recentPlayRows.keys().next().value;
+            if (firstKey) this.recentPlayRows.delete(firstKey);
+          }
+
+          return {
+            storedInSupabase: true,
+            record: {
+              id: row?.id || localRecord.id,
+              userId: row?.user_id || record.userId,
+              songId: row?.song_id || record.songId,
+              songTitle: row?.song_title || record.songTitle,
+              artistName: row?.artist_name || record.artistName,
+              playedAt: row?.played_at || now,
+              durationListenedMs: Number(row?.duration_listened_ms ?? record.durationListenedMs),
+              completed: Boolean(row?.completed ?? record.completed),
+              clientPlatform: row?.client_platform || record.clientPlatform
+            }
+          };
+        } catch (err) {
+          this.logSupabaseFallback('play_history', 'insert into', err);
+        }
+      }
+
+      this.recentPlayRows.set(sessionKey, {
+        playedAtMs: nowMs,
+        completed: Boolean(localRecord.completed),
+        durationListenedMs: localRecord.durationListenedMs
+      });
+
+      return {
+        storedInSupabase: false,
+        record: localRecord
+      };
+    })();
+
+    this.inFlightHistoryWrites.set(dedupKey, writeTask);
+    try {
+      return await writeTask;
+    } finally {
+      this.inFlightHistoryWrites.delete(dedupKey);
+    }
   }
 
   static async getUserPlayHistory(
@@ -515,5 +602,73 @@ export class SupabaseHistoryService {
     }
 
     return syncStore.getUserScheduleHistory(userId);
+  }
+
+  // --- PERSISTED PLAYBACK SESSION (Restores Queue, Position & Shuffle Across Restarts) ---
+  static async savePersistedPlaybackSession(
+    session: Omit<PersistedPlaybackSessionRecord, 'updatedAt'> & { updatedAt?: string }
+  ): Promise<{ session: PersistedPlaybackSessionRecord; storedInSupabase: boolean }> {
+    const savedLocal = syncStore.savePersistedPlaybackSession({
+      ...session,
+      updatedAt: session.updatedAt || new Date().toISOString()
+    });
+
+    if (this.isConfigured()) {
+      try {
+        await this.supabaseRequest<any[]>('playback_sessions', {
+          method: 'POST',
+          query: 'on_conflict=user_id',
+          prefer: 'resolution=merge-duplicates,return=representation',
+          body: {
+            user_id: savedLocal.userId,
+            current_song: savedLocal.currentSong,
+            upcoming_queue: savedLocal.queue,
+            queue_index: savedLocal.queueIndex,
+            playback_position_sec: savedLocal.playbackPositionSec,
+            is_shuffle: savedLocal.isShuffle,
+            repeat_mode: savedLocal.repeatMode,
+            played_cycle_ids: savedLocal.playedCycleIds,
+            updated_at: savedLocal.updatedAt
+          }
+        });
+        return { session: savedLocal, storedInSupabase: true };
+      } catch (err) {
+        this.logSupabaseFallback('playback_sessions', 'upsert', err);
+      }
+    }
+
+    return { session: savedLocal, storedInSupabase: false };
+  }
+
+  static async getPersistedPlaybackSession(
+    userId: string
+  ): Promise<PersistedPlaybackSessionRecord | null> {
+    if (this.isConfigured()) {
+      try {
+        const rows =
+          (await this.supabaseRequest<any[]>('playback_sessions', {
+            method: 'GET',
+            query: `user_id=eq.${encodeURIComponent(userId)}&limit=1`
+          })) || [];
+        const row = rows[0];
+        if (row) {
+          return {
+            userId: row.user_id,
+            currentSong: row.current_song || null,
+            queue: Array.isArray(row.upcoming_queue) ? row.upcoming_queue : [],
+            queueIndex: Number(row.queue_index || 0),
+            playbackPositionSec: Number(row.playback_position_sec || 0),
+            isShuffle: Boolean(row.is_shuffle),
+            repeatMode: row.repeat_mode === 'ALL' || row.repeat_mode === 'ONE' ? row.repeat_mode : 'OFF',
+            playedCycleIds: Array.isArray(row.played_cycle_ids) ? row.played_cycle_ids : [],
+            updatedAt: row.updated_at || new Date().toISOString()
+          };
+        }
+      } catch (err) {
+        this.logSupabaseFallback('playback_sessions', 'query', err);
+      }
+    }
+
+    return syncStore.getPersistedPlaybackSession(userId);
   }
 }

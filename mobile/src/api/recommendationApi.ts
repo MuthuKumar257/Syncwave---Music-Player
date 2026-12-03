@@ -19,32 +19,101 @@ export interface AutoQueueParams {
   mood?: string;
   excludeIds?: string[];
   limit?: number;
+  isShuffle?: boolean;
+  allowCycleReset?: boolean;
 }
 
+export interface AutoQueuePlanResponse {
+  tracks: Track[];
+  totalEligibleCount?: number;
+  remainingUnplayedCount?: number;
+  libraryExhausted?: boolean;
+  cycleReset?: boolean;
+  message?: string;
+}
+
+const mapAutoQueueTrack = (t: any): Track => ({
+  id: t.id,
+  title: t.title,
+  artist: t.artist || t.composer || 'Unknown Artist',
+  movieName: t.movieName || t.album,
+  album: t.album || t.movieName,
+  composer: t.composer,
+  durationMs: t.durationMs || 240000,
+  artworkUrl: t.artworkUrl,
+  sourcePlatform: (t.sourcePlatform || (t.videoId ? 'YOUTUBE' : 'DOWNLOADED')) as any,
+  sourceUrl: t.fullAudioUrl || t.sourceUrl || '',
+  fullAudioUrl: t.fullAudioUrl,
+  previewUrl: t.previewUrl,
+  isFullSong: t.isFullSong ?? Boolean(t.fullAudioUrl),
+  language: t.language,
+  isPlayableDirectly: true,
+});
+
 export const recommendationApi = {
-  getAutoQueueRecommendations: async (params: AutoQueueParams): Promise<Track[]> => {
+  _lastAutoQueuePlan: null as (AutoQueuePlanResponse & { songId?: string }) | null,
+
+  getAutoQueuePlan: async (params: AutoQueueParams): Promise<AutoQueuePlanResponse> => {
     try {
-      const res = await apiClient.post<{ success: boolean; tracks: any[] }>('/api/recommendations/auto-queue', params);
+      const res = await apiClient.post<{
+        success: boolean;
+        tracks: any[];
+        totalEligibleCount?: number;
+        remainingUnplayedCount?: number;
+        libraryExhausted?: boolean;
+        cycleReset?: boolean;
+        message?: string;
+      }>('/api/recommendations/auto-queue', params);
       const rawTracks = res?.data?.tracks || [];
-      return rawTracks.map((t: any) => ({
-        id: t.id,
-        title: t.title,
-        artist: t.artist || t.composer || 'Unknown Artist',
-        movieName: t.movieName || t.album,
-        album: t.album || t.movieName,
-        composer: t.composer,
-        durationMs: t.durationMs || 240000,
-        artworkUrl: t.artworkUrl,
-        sourcePlatform: (t.sourcePlatform || (t.videoId ? 'YOUTUBE' : 'DOWNLOADED')) as any,
-        sourceUrl: t.fullAudioUrl || t.sourceUrl || '',
-        fullAudioUrl: t.fullAudioUrl,
-        previewUrl: t.previewUrl,
-        isFullSong: t.isFullSong ?? Boolean(t.fullAudioUrl),
-        language: t.language,
-        isPlayableDirectly: true,
-      }));
+      return {
+        tracks: rawTracks.map(mapAutoQueueTrack),
+        totalEligibleCount: res?.data?.totalEligibleCount,
+        remainingUnplayedCount: res?.data?.remainingUnplayedCount,
+        libraryExhausted: res?.data?.libraryExhausted,
+        cycleReset: res?.data?.cycleReset,
+        message: res?.data?.message,
+      };
     } catch {
-      return [];
+      return { tracks: [] };
+    }
+  },
+
+  getAutoQueueRecommendations: async (params: AutoQueueParams): Promise<Track[]> => {
+    const plan = await recommendationApi.getAutoQueuePlan(params);
+    recommendationApi._lastAutoQueuePlan = { ...plan, songId: params.songId };
+    return plan.tracks;
+  },
+
+  resetAutoQueueCycle: async (keepSongIds: string[] = []): Promise<void> => {
+    try {
+      await apiClient.post('/api/recommendations/auto-queue/reset-cycle', { keepSongIds });
+    } catch {
+      // Non-blocking fallback
+    }
+  },
+
+  getPersistedPlaybackSession: async (): Promise<any | null> => {
+    try {
+      const res = await apiClient.get<{ success: boolean; session?: any }>('/api/playback-session/persisted');
+      return res?.data?.session || null;
+    } catch {
+      return null;
+    }
+  },
+
+  savePersistedPlaybackSession: async (payload: {
+    currentSong: any;
+    queue: any[];
+    queueIndex: number;
+    playbackPositionSec: number;
+    isShuffle: boolean;
+    repeatMode: 'OFF' | 'ALL' | 'ONE';
+    playedCycleIds: string[];
+  }): Promise<void> => {
+    try {
+      await apiClient.put('/api/playback-session/persisted', payload);
+    } catch {
+      // Offline / guest silent fallback
     }
   },
 

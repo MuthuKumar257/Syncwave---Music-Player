@@ -212,16 +212,6 @@ export const HomeView: React.FC = () => {
     const safeIdx = Math.max(0, Math.min(index, tracks.length - 1));
     const songs = tracks.map(toPlayerSong);
     setQueue(songs, safeIdx);
-    const chosen = tracks[safeIdx];
-    logListeningEvent({
-      songId: chosen.id,
-      songTitle: chosen.title,
-      artistName: chosen.composer || chosen.artist,
-      language: chosen.language,
-      eventType: 'PLAY',
-      durationPlayedSec: 30,
-      totalDurationSec: Math.round((chosen.durationMs || 240000) / 1000)
-    });
   };
 
   const openSeeAll = (modal: Exclude<SeeAllModalState, null>) => {
