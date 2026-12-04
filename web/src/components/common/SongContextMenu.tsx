@@ -14,7 +14,8 @@ import {
   Check,
   Loader2,
   AlertTriangle,
-  Ban
+  Ban,
+  User
 } from 'lucide-react';
 import { Song, UnifiedTrack } from '../../types';
 import { usePlayerStore } from '../../store/usePlayerStore';
@@ -73,6 +74,7 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [isPlaylistModalOpen, setIsPlaylistModalOpen] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isRemoving, setIsRemoving] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
@@ -89,6 +91,7 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
     isDownloaded,
     downloadOnlineTrackToLocal,
     removeSongFromPlaylist,
+    removeSongFromLibrary,
     deleteSong
   } = useLibraryStore();
 
@@ -224,6 +227,15 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
     navigate(`/song/${encodeURIComponent(song.id)}`);
   };
 
+  const handleViewArtist = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsOpen(false);
+    const primaryArtist = (song.composer || song.artist || '').split(',')[0]?.trim() || song.artist;
+    if (primaryArtist) {
+      navigate(`/artist/${encodeURIComponent(primaryArtist)}`);
+    }
+  };
+
   const handleShare = async (e: React.MouseEvent) => {
     e.stopPropagation();
     setIsOpen(false);
@@ -303,10 +315,26 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
   };
 
   const confirmPermanentDelete = async () => {
-    await deleteSong(song.id);
-    setShowDeleteConfirm(false);
-    onRemove?.();
-    showToast(isSongDownloaded ? 'Downloaded file deleted' : 'Removed from library');
+    if (isRemoving) return;
+    setIsRemoving(true);
+    try {
+      if (context === 'download') {
+        await deleteSong(song.id);
+        setShowDeleteConfirm(false);
+        onRemove?.();
+        showToast('Downloaded file deleted');
+      } else {
+        await removeSongFromLibrary(song.id);
+        setShowDeleteConfirm(false);
+        onRemove?.();
+        showToast('Removed from library');
+      }
+    } catch (err: any) {
+      setShowDeleteConfirm(false);
+      showToast(err?.message || 'Failed to remove song from library');
+    } finally {
+      setIsRemoving(false);
+    }
   };
 
   return (
@@ -426,6 +454,15 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
 
           <button
             type="button"
+            onClick={handleViewArtist}
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+          >
+            <User className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+            <span className="truncate">View Artist</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleShare}
             className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
           >
@@ -458,7 +495,7 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
                       ? 'Remove from Playlist'
                       : context === 'liked'
                         ? 'Remove from Liked Songs'
-                        : isSongDownloaded || context === 'download'
+                        : context === 'download'
                           ? 'Delete Downloaded File'
                           : 'Remove from Library'}
                 </span>
@@ -488,34 +525,40 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
             <div className="flex items-center gap-2 text-semantic-error">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <h3 className="text-sm font-semibold text-text-primary">
-                {isSongDownloaded ? 'Delete Downloaded Audio' : 'Remove from Library'}
+                {context === 'download' ? 'Delete Downloaded Audio' : 'Remove from Library'}
               </h3>
             </div>
             <p className="text-xs text-text-muted leading-relaxed">
-              {isSongDownloaded ? (
+              {context === 'download' ? (
                 <>
                   Are you sure you want to permanently delete <span className="text-text-primary font-medium">&ldquo;{song.title}&rdquo;</span> from your device storage?
                 </>
               ) : (
                 <>
-                  Are you sure you want to remove <span className="text-text-primary font-medium">&ldquo;{song.title}&rdquo;</span> from your library?
+                  Remove <span className="text-text-primary font-medium">&ldquo;{song.title}&rdquo;</span> from your library? Playlists, favorites, listening history, and downloaded audio files remain intact.
                 </>
               )}
             </p>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
+                disabled={isRemoving}
                 onClick={() => setShowDeleteConfirm(false)}
-                className="px-3 py-1.5 rounded-control bg-surface border border-hairline text-xs text-text-muted hover:text-text-primary transition-colors"
+                className="px-3 py-1.5 rounded-control bg-surface border border-hairline text-xs text-text-muted hover:text-text-primary transition-colors disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={isRemoving}
                 onClick={confirmPermanentDelete}
-                className="px-3.5 py-1.5 rounded-control bg-semantic-error text-white text-xs font-medium hover:bg-semantic-error/90 transition-colors shadow-subtle"
+                className="px-3.5 py-1.5 rounded-control bg-semantic-error text-white text-xs font-medium hover:bg-semantic-error/90 transition-colors shadow-subtle disabled:opacity-50"
               >
-                {isSongDownloaded ? 'Delete File' : 'Remove'}
+                {isRemoving
+                  ? 'Removing...'
+                  : context === 'download'
+                    ? 'Delete File'
+                    : 'Remove'}
               </button>
             </div>
           </div>

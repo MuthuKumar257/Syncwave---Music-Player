@@ -24,7 +24,7 @@ import { useRecommendationStore } from '../../store/useRecommendationStore';
 import { searchApi } from '../../api/searchApi';
 import { TrackCard } from '../../components/cards/TrackCard';
 import { MiniPlayer } from '../../components/player/MiniPlayer';
-import { sharePlaylist } from '../../utils/shareUtils';
+import { PlaylistOptionsMenuModal } from '../../components/common/PlaylistOptionsMenuModal';
 import { Colors } from '../../theme/colors';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
@@ -174,11 +174,14 @@ export const PlaylistDetailScreen: React.FC = () => {
 
   // Modals state
   const [isOptionsMenuOpen, setIsOptionsMenuOpen] = useState(false);
+  const [isRemoveMode, setIsRemoveMode] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editName, setEditName] = useState(playlist?.name || '');
   const [editDescription, setEditDescription] = useState(playlist?.description || '');
   const [selectedArtwork, setSelectedArtwork] = useState(playlist?.artworkUrl || ARTWORK_PRESETS[0]);
   const [customArtworkUrl, setCustomArtworkUrl] = useState('');
+  const [editDraftTracks, setEditDraftTracks] = useState<Track[]>(playlist?.tracks || []);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   // Add Songs Modal state
   const [isAddSongsModalOpen, setIsAddSongsModalOpen] = useState(false);
@@ -336,7 +339,22 @@ export const PlaylistDetailScreen: React.FC = () => {
     Alert.alert('Queue Updated', `Added ${playlist.tracks.length} song${playlist.tracks.length === 1 ? '' : 's'} to queue.`);
   };
 
-  // Save Edit Changes
+  // Open Edit Modal helper
+  const openEditModal = () => {
+    if (!playlist) return;
+    setEditName(playlist.name);
+    setEditDescription(playlist.description || '');
+    setSelectedArtwork(playlist.artworkUrl || ARTWORK_PRESETS[0]);
+    setCustomArtworkUrl(
+      playlist.artworkUrl && !ARTWORK_PRESETS.includes(playlist.artworkUrl)
+        ? playlist.artworkUrl
+        : ''
+    );
+    setEditDraftTracks([...playlist.tracks]);
+    setIsEditModalOpen(true);
+  };
+
+  // Save Edit Changes (Name, Description, Cover, Reorder & Song Removals)
   const handleSaveEdit = async () => {
     if (!playlist) return;
     const trimmed = editName.trim();
@@ -345,12 +363,22 @@ export const PlaylistDetailScreen: React.FC = () => {
       return;
     }
     const finalArtwork = customArtworkUrl.trim() || selectedArtwork;
-    await updatePlaylist(playlist.id, {
-      name: trimmed,
-      description: editDescription.trim(),
-      artworkUrl: finalArtwork
-    });
-    setIsEditModalOpen(false);
+    setIsSavingEdit(true);
+    try {
+      await updatePlaylist(playlist.id, {
+        name: trimmed,
+        description: editDescription.trim(),
+        artworkUrl: finalArtwork,
+        trackIds: editDraftTracks.map((t) => t.id),
+        tracks: editDraftTracks
+      });
+      setIsEditModalOpen(false);
+      Alert.alert('Saved', 'Playlist changes saved successfully.');
+    } catch (err: any) {
+      Alert.alert('Save Error', err?.message || 'Unable to save playlist changes.');
+    } finally {
+      setIsSavingEdit(false);
+    }
   };
 
   // Delete Playlist
@@ -374,16 +402,7 @@ export const PlaylistDetailScreen: React.FC = () => {
     );
   };
 
-  // Share Playlist
-  const handleSharePlaylist = async () => {
-    if (!playlist) return;
-    setIsOptionsMenuOpen(false);
-    try {
-      await sharePlaylist({ id: playlist.id, name: playlist.name });
-    } catch (err) {
-      console.warn('[PlaylistDetailScreen] Share error:', err);
-    }
-  };
+      {/* Delete Playlist Action continues cleanly */}
 
   // Toggle selection in Add Songs modal
   const handleToggleSelectSong = (trackId: string) => {
@@ -512,13 +531,7 @@ export const PlaylistDetailScreen: React.FC = () => {
         </Text>
         <View style={styles.headerRightActions}>
           <TouchableOpacity
-            onPress={() => {
-              setEditName(playlist.name);
-              setEditDescription(playlist.description || '');
-              setSelectedArtwork(playlist.artworkUrl || ARTWORK_PRESETS[0]);
-              setCustomArtworkUrl('');
-              setIsEditModalOpen(true);
-            }}
+            onPress={openEditModal}
             style={styles.editBtn}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
@@ -555,6 +568,7 @@ export const PlaylistDetailScreen: React.FC = () => {
             )}
             <Text style={styles.playlistMeta}>
               {playlist.tracks.length} song{playlist.tracks.length === 1 ? '' : 's'} • {totalDurationStr}
+              {playlist.createdAt ? ` • ${new Date(playlist.createdAt).toLocaleDateString()}` : ''}
             </Text>
           </View>
         </View>
@@ -608,9 +622,13 @@ export const PlaylistDetailScreen: React.FC = () => {
           <Text style={styles.listHeaderTitle}>
             Playlist Songs ({playlist.tracks.length})
           </Text>
-          {playlist.tracks.length > 0 && (
+          {isRemoveMode ? (
+            <TouchableOpacity onPress={() => setIsRemoveMode(false)}>
+              <Text style={styles.editBtnText}>Done Removing</Text>
+            </TouchableOpacity>
+          ) : playlist.tracks.length > 0 ? (
             <Text style={styles.listHeaderSub}>Use ▲ ▼ to reorder</Text>
-          )}
+          ) : null}
         </View>
 
         {/* Tracks List with Reorder Controls */}
@@ -689,103 +707,112 @@ export const PlaylistDetailScreen: React.FC = () => {
         </TouchableOpacity>
       </ScrollView>
 
-      {/* Playlist Options Action Modal */}
-      <Modal visible={isOptionsMenuOpen} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <TouchableOpacity
-            style={styles.dismissOverlay}
-            activeOpacity={1}
-            onPress={() => setIsOptionsMenuOpen(false)}
-          />
-          <View style={styles.optionsCard}>
-            <View style={styles.optionsHeader}>
-              <Text style={styles.optionsTitle}>{playlist.name}</Text>
-              <Text style={styles.optionsSub}>{playlist.tracks.length} songs • {totalDurationStr}</Text>
-            </View>
-
-            <TouchableOpacity
-              style={styles.optionRow}
-              onPress={() => {
-                setIsOptionsMenuOpen(false);
-                setIsEditModalOpen(true);
-              }}
-            >
-              <Text style={styles.optionIcon}>✏️</Text>
-              <Text style={styles.optionLabel}>Edit Playlist Details</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.optionRow} onPress={handleSharePlaylist}>
-              <Text style={styles.optionIcon}>↗️</Text>
-              <Text style={styles.optionLabel}>Share Playlist</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.optionRow} onPress={handleDelete}>
-              <Text style={[styles.optionIcon, { color: Colors.error }]}>🗑️</Text>
-              <Text style={[styles.optionLabel, { color: Colors.error }]}>Delete Playlist</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.optionsCancelBtn}
-              onPress={() => setIsOptionsMenuOpen(false)}
-            >
-              <Text style={styles.optionsCancelText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      {/* Playlist Three-Dot Options Menu Modal (Exact 5 Options) */}
+      <PlaylistOptionsMenuModal
+        visible={isOptionsMenuOpen}
+        playlist={playlist}
+        onClose={() => setIsOptionsMenuOpen(false)}
+        onRequireAuth={() => navigation.navigate('Login')}
+      />
 
       {/* Edit Playlist Modal */}
       <Modal visible={isEditModalOpen} transparent animationType="fade">
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { maxHeight: '88%' }]}>
             <Text style={styles.modalTitle}>Edit Playlist</Text>
 
-            <Text style={styles.fieldLabel}>Playlist Name</Text>
-            <TextInput
-              style={styles.modalInput}
-              value={editName}
-              onChangeText={setEditName}
-              placeholder="Playlist name..."
-              placeholderTextColor={Colors.textTertiary}
-            />
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={styles.fieldLabel}>Playlist Name</Text>
+              <TextInput
+                style={styles.modalInput}
+                value={editName}
+                onChangeText={setEditName}
+                placeholder="Playlist name..."
+                placeholderTextColor={Colors.textTertiary}
+              />
 
-            <Text style={styles.fieldLabel}>Description (Optional)</Text>
-            <TextInput
-              style={[styles.modalInput, { height: 70, textAlignVertical: 'top' }]}
-              value={editDescription}
-              onChangeText={setEditDescription}
-              placeholder="What's the vibe of this playlist?"
-              placeholderTextColor={Colors.textTertiary}
-              multiline
-            />
+              <Text style={styles.fieldLabel}>Description (Optional)</Text>
+              <TextInput
+                style={[styles.modalInput, { height: 70, textAlignVertical: 'top' }]}
+                value={editDescription}
+                onChangeText={setEditDescription}
+                placeholder="What's the vibe of this playlist?"
+                placeholderTextColor={Colors.textTertiary}
+                multiline
+              />
 
-            <Text style={styles.fieldLabel}>Choose Artwork Preset</Text>
-            <View style={styles.artworkPresetsRow}>
-              {ARTWORK_PRESETS.map((url, i) => (
-                <TouchableOpacity
-                  key={i}
-                  onPress={() => {
-                    setSelectedArtwork(url);
-                    setCustomArtworkUrl('');
-                  }}
-                  style={[
-                    styles.presetThumbWrapper,
-                    selectedArtwork === url && !customArtworkUrl && styles.presetThumbSelected
-                  ]}
-                >
-                  <Image source={{ uri: url }} style={styles.presetThumb} />
-                </TouchableOpacity>
+              <Text style={styles.fieldLabel}>Choose Artwork Preset</Text>
+              <View style={styles.artworkPresetsRow}>
+                {ARTWORK_PRESETS.map((url, i) => (
+                  <TouchableOpacity
+                    key={i}
+                    onPress={() => {
+                      setSelectedArtwork(url);
+                      setCustomArtworkUrl('');
+                    }}
+                    style={[
+                      styles.presetThumbWrapper,
+                      selectedArtwork === url && !customArtworkUrl && styles.presetThumbSelected
+                    ]}
+                  >
+                    <Image source={{ uri: url }} style={styles.presetThumb} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.fieldLabel}>Or Custom Artwork URL</Text>
+              <TextInput
+                style={styles.modalInput}
+                value={customArtworkUrl}
+                onChangeText={setCustomArtworkUrl}
+                placeholder="https://example.com/artwork.jpg"
+                placeholderTextColor={Colors.textTertiary}
+              />
+
+              <Text style={styles.fieldLabel}>Songs ({editDraftTracks.length})</Text>
+              {editDraftTracks.map((s, idx) => (
+                <View key={`${s.id}_${idx}`} style={styles.optionRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.candidateTitle} numberOfLines={1}>{s.title}</Text>
+                    <Text style={styles.candidateArtist} numberOfLines={1}>{s.artist}</Text>
+                  </View>
+                  <View style={styles.reorderControls}>
+                    <TouchableOpacity
+                      disabled={idx === 0}
+                      onPress={() => {
+                        const next = [...editDraftTracks];
+                        const [moved] = next.splice(idx, 1);
+                        next.splice(idx - 1, 0, moved);
+                        setEditDraftTracks(next);
+                      }}
+                      style={[styles.reorderBtn, idx === 0 && styles.reorderBtnDisabled]}
+                    >
+                      <Text style={styles.reorderArrow}>▲</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      disabled={idx === editDraftTracks.length - 1}
+                      onPress={() => {
+                        const next = [...editDraftTracks];
+                        const [moved] = next.splice(idx, 1);
+                        next.splice(idx + 1, 0, moved);
+                        setEditDraftTracks(next);
+                      }}
+                      style={[styles.reorderBtn, idx === editDraftTracks.length - 1 && styles.reorderBtnDisabled]}
+                    >
+                      <Text style={styles.reorderArrow}>▼</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() =>
+                        setEditDraftTracks((prev) => prev.filter((item) => item.id !== s.id))
+                      }
+                      style={styles.removeBtn}
+                    >
+                      <Text style={styles.removeIcon}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
               ))}
-            </View>
-
-            <Text style={styles.fieldLabel}>Or Custom Artwork URL</Text>
-            <TextInput
-              style={styles.modalInput}
-              value={customArtworkUrl}
-              onChangeText={setCustomArtworkUrl}
-              placeholder="https://example.com/artwork.jpg"
-              placeholderTextColor={Colors.textTertiary}
-            />
+            </ScrollView>
 
             <View style={styles.modalButtonsRow}>
               <TouchableOpacity
@@ -794,8 +821,14 @@ export const PlaylistDetailScreen: React.FC = () => {
               >
                 <Text style={styles.modalCancelText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.modalSaveBtn} onPress={handleSaveEdit}>
-                <Text style={styles.modalSaveText}>Save Changes</Text>
+              <TouchableOpacity
+                style={[styles.modalSaveBtn, isSavingEdit && styles.disabledBtn]}
+                disabled={isSavingEdit}
+                onPress={handleSaveEdit}
+              >
+                <Text style={styles.modalSaveText}>
+                  {isSavingEdit ? 'Saving...' : 'Save Changes'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>

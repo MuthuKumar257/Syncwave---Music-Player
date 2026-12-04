@@ -52,7 +52,7 @@ interface RecommendationState {
 
   // Actions
   initialize: () => Promise<void>;
-  fetchFeed: (languageOverride?: string) => Promise<void>;
+  fetchFeed: (languageOverride?: string, options?: { silent?: boolean }) => Promise<void>;
   fetchBaseFeed: (languageOverride?: string) => Promise<void>;
   fetchArtists: (languages?: string[], query?: string) => Promise<void>;
   setSelectedLanguages: (languages: string[]) => void;
@@ -73,6 +73,7 @@ interface RecommendationState {
   resetPreferences: () => Promise<void>;
   resetForGuest: () => Promise<void>;
   markNotInterested: (songId: string) => Promise<void>;
+  removeTrackFromRecommendations: (songId: string) => void;
   likeSong: (songId: string) => Promise<void>;
   dislikeSong: (songId: string) => Promise<void>;
   resetTasteProfile: () => Promise<void>;
@@ -204,21 +205,25 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
     }
   },
 
-  fetchFeed: async (languageOverride?: string) => {
+  fetchFeed: async (languageOverride?: string, options?: { silent?: boolean }) => {
     const activeLanguages = get().selectedLanguages;
-    // Non-blocking trigger of base catalogue feed
-    get().fetchBaseFeed(languageOverride).catch(() => {});
-
-    set({ isLoadingFeed: true, feedError: null });
+    const isSilent = Boolean(options?.silent);
+    if (!isSilent) {
+      // Non-blocking trigger of base catalogue feed
+      get().fetchBaseFeed(languageOverride).catch(() => {});
+      set({ isLoadingFeed: true, feedError: null });
+    }
     try {
       const feed = await recommendationApi.getPersonalizedFeed(languageOverride, activeLanguages);
       set({ feed, isLoadingFeed: false, feedError: null });
     } catch (error: any) {
       console.warn('[useRecommendationStore] fetchFeed error:', error);
-      set({
-        isLoadingFeed: false,
-        feedError: error?.message || 'Failed to load personalized recommendations'
-      });
+      if (!isSilent) {
+        set({
+          isLoadingFeed: false,
+          feedError: error?.message || 'Failed to load personalized recommendations'
+        });
+      }
     }
   },
 
@@ -405,6 +410,48 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
     } catch (e) {
       console.warn('[useRecommendationStore] markNotInterested error:', e);
     }
+  },
+
+  removeTrackFromRecommendations: (songId: string) => {
+    if (!songId) return;
+    const filterOut = (tracks?: any[]) =>
+      tracks ? tracks.filter((t: any) => t.id !== songId) : tracks;
+
+    const currentFeed = get().feed;
+    const nextFeed = currentFeed
+      ? {
+          ...currentFeed,
+          madeForYou: filterOut(currentFeed.madeForYou) || [],
+          recommendedForYou: filterOut(currentFeed.recommendedForYou) || [],
+          trendingInLanguages: filterOut(currentFeed.trendingInLanguages) || [],
+          newReleases: filterOut(currentFeed.newReleases) || [],
+          discoverSomethingNew: filterOut(currentFeed.discoverSomethingNew),
+          discoverNewMusic: filterOut(currentFeed.discoverNewMusic) || [],
+          songsYouMayLike: filterOut(currentFeed.songsYouMayLike),
+          similarToFavouriteSongs: filterOut(currentFeed.similarToFavouriteSongs),
+          similarSongs: filterOut(currentFeed.similarSongs),
+          popularSongs: filterOut(currentFeed.popularSongs),
+          recentlyPlayed: filterOut(currentFeed.recentlyPlayed) || []
+        }
+      : null;
+
+    const curBase = get().baseSections;
+    const nextBase = curBase
+      ? {
+          ...curBase,
+          recommended: filterOut(curBase.recommended) || [],
+          trending: filterOut(curBase.trending) || [],
+          recentlyAdded: filterOut(curBase.recentlyAdded) || [],
+          popularSongs: filterOut(curBase.popularSongs) || [],
+          allAvailable: filterOut(curBase.allAvailable) || []
+        }
+      : null;
+
+    set({
+      feed: nextFeed,
+      baseSections: nextBase,
+      baseCatalogue: get().baseCatalogue.filter((t) => t.id !== songId)
+    });
   },
 
   likeSong: async (songId: string) => {

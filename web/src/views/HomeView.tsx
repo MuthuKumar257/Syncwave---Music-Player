@@ -131,6 +131,15 @@ export const HomeView: React.FC = () => {
   const recommendedSingers = useMemo(() => feed?.recommendedSingers || [], [feed]);
   const recommendedMusicDirectors = useMemo(() => feed?.recommendedMusicDirectors || [], [feed]);
   const moodPlaylists = useMemo(() => feed?.moodPlaylists || [], [feed]);
+  const continueListening = useMemo(() => filterVisible(feed?.continueListening), [feed, filterVisible]);
+  const yourListeningMood = useMemo(
+    () => ({
+      mood: feed?.yourListeningMood?.mood || '',
+      reason: feed?.yourListeningMood?.reason || '',
+      tracks: filterVisible(feed?.yourListeningMood?.tracks),
+    }),
+    [feed, filterVisible]
+  );
   const similarSongs = useMemo(() => filterVisible(feed?.similarSongs), [feed, filterVisible]);
 
   const popularSongs = useMemo(() => {
@@ -656,6 +665,25 @@ export const HomeView: React.FC = () => {
             />
           )}
 
+          {/* CONTINUE LISTENING (Resume Unfinished Tracks) */}
+          {continueListening.length > 0 && (
+            <TrackCarouselSection
+              sectionKey="continue-listening"
+              title="Continue Listening"
+              subtitle="Pick up unfinished songs where you left off"
+              tracks={continueListening}
+              onPlayTrack={(idx) => handlePlayTracksAt(continueListening, idx)}
+              onSeeAll={() =>
+                openSeeAll({
+                  kind: 'TRACKS',
+                  title: 'Continue Listening',
+                  subtitle: 'Songs you started listening to recently',
+                  tracks: continueListening
+                })
+              }
+            />
+          )}
+
           {/* 4. FAVOURITE ARTISTS */}
           {favouriteArtists.length > 0 && (
             <ArtistCarouselSection
@@ -708,6 +736,31 @@ export const HomeView: React.FC = () => {
                   title: 'Recommended Music Directors',
                   subtitle: 'Explore composer discographies & movie albums',
                   artists: recommendedMusicDirectors
+                })
+              }
+            />
+          )}
+
+          {/* YOUR LISTENING MOOD (Behavior & Mood-Matched Mix) */}
+          {yourListeningMood.tracks.length > 0 && (
+            <TrackCarouselSection
+              sectionKey="your-listening-mood"
+              title="Your Listening Mood"
+              subtitle={
+                yourListeningMood.mood
+                  ? `${yourListeningMood.mood} · ${yourListeningMood.reason}`
+                  : yourListeningMood.reason || 'Tracks tailored to your recent listening mood'
+              }
+              tracks={yourListeningMood.tracks}
+              onPlayTrack={(idx) => handlePlayTracksAt(yourListeningMood.tracks, idx)}
+              onSeeAll={() =>
+                openSeeAll({
+                  kind: 'TRACKS',
+                  title: yourListeningMood.mood
+                    ? `Your Listening Mood · ${yourListeningMood.mood}`
+                    : 'Your Listening Mood',
+                  subtitle: yourListeningMood.reason,
+                  tracks: yourListeningMood.tracks
                 })
               }
             />

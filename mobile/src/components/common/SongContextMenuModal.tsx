@@ -50,7 +50,7 @@ export const SongContextMenuModal: React.FC<SongContextMenuModalProps> = ({
 }) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { playTrack, playNextInQueue, addToQueue, removeFromQueue } = usePlayerStore();
-  const { isFavorite, toggleFavorite, removeTrackFromPlaylist } = useLibraryStore();
+  const { isFavorite, toggleFavorite, removeTrackFromPlaylist, removeSongFromLibrary } = useLibraryStore();
   const { isAuthenticated } = useAuthStore();
   const { isDownloaded, downloadTrack, deleteTrack, getDownloadError } = useDownloadStore();
 
@@ -143,6 +143,17 @@ export const SongContextMenuModal: React.FC<SongContextMenuModalProps> = ({
     navigation.navigate('SongDetail', { songId: track.id });
   };
 
+  // 7b. View Artist
+  const handleViewArtist = () => {
+    onClose();
+    const primaryArtist = (track.composer || track.artist || '').split(',')[0]?.trim() || track.artist;
+    if (primaryArtist) {
+      useSearchStore.getState().setQuery(primaryArtist);
+      void useSearchStore.getState().performSearch(primaryArtist);
+      navigation.navigate('MainTabs', { screen: 'DiscoverTab' } as any);
+    }
+  };
+
   // 8. Share
   const handleShare = async () => {
     onClose();
@@ -193,7 +204,7 @@ export const SongContextMenuModal: React.FC<SongContextMenuModalProps> = ({
       return;
     }
 
-    if (context === 'download' || isDown) {
+    if (context === 'download' || (context !== 'library' && context !== 'default' && isDown)) {
       Alert.alert(
         'Delete Downloaded File',
         `Are you sure you want to permanently delete "${track.title}" from your device offline storage?`,
@@ -213,18 +224,29 @@ export const SongContextMenuModal: React.FC<SongContextMenuModalProps> = ({
       return;
     }
 
-    // Default library remove
+    // Remove from Library (preserves global database song, playlists, favorites, downloads, and history)
     Alert.alert(
-      'Remove Song',
-      `Remove "${track.title}" from your library?`,
+      'Remove from Library',
+      `Remove "${track.title}" from your library? Your playlists, favorites, listening history, and downloaded audio files remain intact.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Remove',
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
             onClose();
-            if (onTrackDeleted) onTrackDeleted(track.id);
+            try {
+              const removed = await removeSongFromLibrary(track);
+              if (removed) {
+                if (onTrackDeleted) onTrackDeleted(track.id);
+                Alert.alert('Removed from Library', `"${track.title}" was removed from your library.`);
+              }
+            } catch (err: any) {
+              Alert.alert(
+                'Unable to Remove',
+                err?.message || 'Could not remove this song from your library. Please try again.'
+              );
+            }
           }
         }
       ]
@@ -319,6 +341,12 @@ export const SongContextMenuModal: React.FC<SongContextMenuModalProps> = ({
                 <Text style={styles.menuLabel}>Song Details</Text>
               </TouchableOpacity>
 
+              {/* 7b. View Artist */}
+              <TouchableOpacity style={styles.menuRow} onPress={handleViewArtist} activeOpacity={0.7}>
+                <Text style={styles.menuIcon}>👤</Text>
+                <Text style={styles.menuLabel}>View Artist</Text>
+              </TouchableOpacity>
+
               {/* 8. Share */}
               <TouchableOpacity style={styles.menuRow} onPress={handleShare} activeOpacity={0.7}>
                 <Text style={styles.menuIcon}>↗</Text>
@@ -343,7 +371,7 @@ export const SongContextMenuModal: React.FC<SongContextMenuModalProps> = ({
                       ? 'Remove from Playlist'
                       : context === 'liked'
                         ? 'Remove from Favorites'
-                        : context === 'download' || isDown
+                        : context === 'download'
                           ? 'Delete Downloaded File'
                           : 'Remove from Library'}
                 </Text>

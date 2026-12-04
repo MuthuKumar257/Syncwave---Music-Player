@@ -61,8 +61,9 @@ interface PlayerState {
   toggleRepeat: () => void;
   setQueue: (tracks: Track[]) => void;
   addToQueue: (track: Track) => void;
-  addTracksToQueue: (tracks: Track[]) => void;
+  addTracksToQueue: (tracks: Track[]) => number;
   playNextInQueue: (track: Track) => void;
+  playTracksNextInQueue: (tracks: Track[]) => number;
   startSongMix: (track: Track) => Promise<void>;
   setPlaybackProgress: (position: number, duration: number) => void;
   setIsPlaying: (isPlaying: boolean) => void;
@@ -70,6 +71,7 @@ interface PlayerState {
   getNextTrack: () => Track | null;
   playTrackAt: (index: number) => Promise<void>;
   removeFromQueue: (index: number) => void;
+  removeUpcomingSongFromQueue: (trackId: string) => void;
   reorderQueue: (fromIndex: number, toIndex: number) => void;
   clearQueue: () => void;
   clearSessionHistory: () => void;
@@ -476,8 +478,18 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         recommendationApi.recordListeningStat({
           songId: prevTrack.id,
           songName: prevTrack.title,
+          movieOrAlbum: prevTrack.album || prevTrack.movieName,
+          musicDirector: prevTrack.composer || prevTrack.artist,
+          singers: prevTrack.singers || [prevTrack.artist],
+          language: prevTrack.language,
           skipCount: 1,
-        }).catch(() => {});
+        })
+          .then(() => {
+            import('./useRecommendationStore')
+              .then((m) => m.useRecommendationStore.getState().fetchFeed?.(undefined, { silent: true }))
+              .catch(() => {});
+          })
+          .catch(() => {});
       }
       if (mobilePlayTracking.unreportedDurationSec > 0) {
         recommendationApi.recordListeningStat({
@@ -805,6 +817,27 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
               })
               .catch(() => {});
           }
+          if (typeof recommendationApi.recordListeningStat === 'function') {
+            recommendationApi
+              .recordListeningStat({
+                songId: s.currentTrack.id,
+                songName: s.currentTrack.title,
+                movieOrAlbum: s.currentTrack.album || s.currentTrack.movieName,
+                musicDirector: director,
+                singers: s.currentTrack.singers || [s.currentTrack.artist],
+                language: s.currentTrack.language,
+                completed: true,
+                completedCount: 1,
+                totalListeningDurationMs: Math.round(mobilePlayTracking.unreportedDurationSec * 1000),
+              })
+              .then(() => {
+                import('./useRecommendationStore')
+                  .then((m) => m.useRecommendationStore.getState().fetchFeed?.(undefined, { silent: true }))
+                  .catch(() => {});
+              })
+              .catch(() => {});
+          }
+          mobilePlayTracking.unreportedDurationSec = 0;
         }
         if (s.repeatMode === 'ONE' && s.currentTrack) {
           void audioManager.seekTo(0);
@@ -1085,22 +1118,25 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     addTracksToQueue: (tracks: Track[]) => {
-      if (!tracks || tracks.length === 0) return;
+      if (!tracks || tracks.length === 0) return 0;
+      const deduped = deduplicateMobileTracks(tracks);
+      if (deduped.length === 0) return 0;
       const current = get().queue;
       if (current.length === 0) {
-        void get().playTrack(tracks[0], tracks);
-        return;
+        void get().playTrack(deduped[0], deduped);
+        return deduped.length;
       }
       const existingIds = new Set(current.map((t) => t.id));
-      const existingCanonicals = new Set(current.map((t) => getCanonicalMobileTrackKey(t)));
-      const toAdd = deduplicateMobileTracks(tracks).filter((t) => {
+      const existingCanonicals = new Set(current.map((t) => getCanonicalMobileTrackKey(t)).filter(Boolean));
+      const toAdd = deduped.filter((t) => {
         const canon = getCanonicalMobileTrackKey(t);
         return !existingIds.has(t.id) && (!canon || !existingCanonicals.has(canon));
       });
-      if (toAdd.length === 0) return;
+      if (toAdd.length === 0) return 0;
       set({ queue: [...current, ...toAdd] });
       syncActiveToServer(get);
       persistMobilePlaybackSession(get, true);
+      return toAdd.length;
     },
 
     playNextInQueue: (track: Track) => {
@@ -1129,6 +1165,49 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       set({ queue: filtered, queueIndex: newCurIdx });
       syncActiveToServer(get);
       persistMobilePlaybackSession(get, true);
+    },
+
+    playTracksNextInQueue: (tracks: Track[]) => {
+      const deduped = deduplicateMobileTracks(tracks || []);
+      if (deduped.length === 0) return 0;
+
+      const { queue, queueIndex } = get();
+      if (queue.length === 0) {
+        void get().playTrack(deduped[0], deduped);
+        return deduped.length;
+      }
+
+      const curIdx = Math.max(0, queueIndex);
+      const currentPlaying = queue[curIdx];
+      const currentCanon = currentPlaying ? getCanonicalMobileTrackKey(currentPlaying) : '';
+
+      const toInsert = deduped.filter((t) => {
+        if (!currentPlaying) return true;
+        const canon = getCanonicalMobileTrackKey(t);
+        return t.id !== currentPlaying.id && (!canon || canon !== currentCanon);
+      });
+      if (toInsert.length === 0) return 0;
+
+      const insertIds = new Set(toInsert.map((t) => t.id));
+      const insertCanons = new Set(
+        toInsert.map((t) => getCanonicalMobileTrackKey(t)).filter(Boolean)
+      );
+
+      const filtered = queue.filter((t, idx) => {
+        if (idx === curIdx) return true;
+        const canon = getCanonicalMobileTrackKey(t);
+        return !insertIds.has(t.id) && (!canon || !insertCanons.has(canon));
+      });
+
+      const newCurIdx = Math.max(
+        0,
+        filtered.findIndex((t) => t.id === currentPlaying?.id)
+      );
+      filtered.splice(newCurIdx + 1, 0, ...toInsert);
+      set({ queue: filtered, queueIndex: newCurIdx });
+      syncActiveToServer(get);
+      persistMobilePlaybackSession(get, true);
+      return toInsert.length;
     },
 
     startSongMix: async (track: Track) => {
@@ -1195,6 +1274,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
               replayCount: mobilePlayTracking.isReplay ? 1 : 0,
               totalListeningDurationMs: Math.round(mobilePlayTracking.accumulatedListeningSec * 1000),
               lastPlayedAt: new Date().toISOString(),
+            })
+            .then(() => {
+              import('./useRecommendationStore')
+                .then((m) => m.useRecommendationStore.getState().fetchFeed?.(undefined, { silent: true }))
+                .catch(() => {});
             })
             .catch(() => {});
 
@@ -1296,6 +1380,28 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         newIndex = Math.min(queueIndex, Math.max(0, newQueue.length - 1));
       }
       set({ queue: newQueue, queueIndex: newIndex });
+      syncActiveToServer(get);
+      persistMobilePlaybackSession(get, true);
+    },
+
+    removeUpcomingSongFromQueue: (trackId: string) => {
+      if (!trackId) return;
+      const { queue, queueIndex, currentTrack } = get();
+      if (queue.length === 0) return;
+
+      const curIdx = Math.max(0, queueIndex);
+      const isActiveTrack = currentTrack?.id === trackId;
+      // Preserve currently playing song so playback finishes naturally; strip upcoming queue occurrences
+      const nextQueue = queue.filter((t, idx) => {
+        if (t.id !== trackId) return true;
+        return idx === curIdx && isActiveTrack;
+      });
+      if (nextQueue.length === queue.length) return;
+
+      const nextIndex = isActiveTrack && currentTrack
+        ? Math.max(0, nextQueue.findIndex((t) => t.id === currentTrack.id))
+        : Math.min(queueIndex, Math.max(0, nextQueue.length - 1));
+      set({ queue: nextQueue, queueIndex: nextIndex });
       syncActiveToServer(get);
       persistMobilePlaybackSession(get, true);
     },

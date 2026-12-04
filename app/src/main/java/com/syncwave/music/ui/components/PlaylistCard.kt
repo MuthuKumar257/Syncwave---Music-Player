@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -38,7 +38,8 @@ fun PlaylistCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     cardWidth: Dp = 140.dp,
-    onDeleteClick: (() -> Unit)? = null
+    onMoreClick: (() -> Unit)? = null,
+    menuContent: (@Composable () -> Unit)? = null
 ) {
     Column(
         modifier = modifier
@@ -55,22 +56,27 @@ fun PlaylistCard(
                 cornerRadius = 10.dp
             )
 
-            if (onDeleteClick != null) {
-                IconButton(
-                    onClick = onDeleteClick,
+            if (onMoreClick != null) {
+                Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(2.dp)
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.6f))
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete Playlist",
-                        tint = ErrorRed,
-                        modifier = Modifier.size(15.dp)
-                    )
+                    IconButton(
+                        onClick = onMoreClick,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.65f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Playlist Options",
+                            tint = TextPrimaryDark,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    menuContent?.invoke()
                 }
             }
         }

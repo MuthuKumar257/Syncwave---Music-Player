@@ -3,6 +3,7 @@ import { syncStore } from '../db/store';
 import { requireAuth, AuthenticatedRequest } from '../middleware/auth';
 import { RecommendationEngineService } from '../services/recommendation/recommendationEngine.service';
 import { SupabaseFavoritesService } from '../services/favorites/supabaseFavorites.service';
+import { SupabaseHistoryService } from '../services/history/supabaseHistory.service';
 import { UnifiedTrack } from '../services/search/searchAggregator.service';
 
 const router = Router();
@@ -78,6 +79,63 @@ router.get('/', async (req: AuthenticatedRequest, res: Response): Promise<void> 
 });
 
 /**
+ * POST /api/favorites/batch - Add multiple tracks to authenticated user's favorites (idempotent, duplicate-free)
+ */
+router.post('/batch', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const userId = req.userId!;
+  const rawTracks = Array.isArray(req.body?.songs)
+    ? req.body.songs
+    : Array.isArray(req.body?.tracks)
+      ? req.body.tracks
+      : Array.isArray(req.body?.songIds)
+        ? req.body.songIds.map((id: string) => ({ id }))
+        : [];
+
+  if (rawTracks.length === 0) {
+    res.status(400).json({ success: false, message: 'songs or tracks array is required' });
+    return;
+  }
+
+  const normalized = rawTracks
+    .map((item: any) => {
+      if (typeof item === 'string') return { id: item };
+      if (!item?.id && !item?.songId && !item?.trackId) return null;
+      return {
+        id: item.id || item.songId || item.trackId,
+        title: item.title || item.name,
+        artist:
+          Array.isArray(item.singers) && item.singers.length > 0
+            ? item.singers.join(', ')
+            : item.artist,
+        artworkUrl: item.artworkUrl,
+        durationMs: item.durationMs || item.duration || 0,
+        composer: item.composer,
+        movieName: item.movieName || item.album,
+        language: item.language
+      };
+    })
+    .filter(Boolean);
+
+  try {
+    const result = await SupabaseFavoritesService.addFavoritesBatch(userId, normalized);
+    RecommendationEngineService.invalidateUserCache(userId);
+    res.json({
+      success: true,
+      addedCount: result.addedIds.length,
+      skippedCount: result.skippedIds.length,
+      addedIds: result.addedIds,
+      skippedIds: result.skippedIds,
+      totalFavorites: result.totalFavorites
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: err?.message || 'Failed to add playlist songs to Liked Songs'
+    });
+  }
+});
+
+/**
  * POST /api/favorites/:targetId - Toggle or add song to favorites
  */
 router.post('/:targetId', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -118,7 +176,7 @@ router.post('/:targetId', async (req: AuthenticatedRequest, res: Response): Prom
   // Synchronize with Supabase asynchronously
   if (isFavorite) {
     const song = syncStore.getSongById(targetId) || RecommendationEngineService.findTrackById(targetId);
-    void SupabaseFavoritesService.addFavorite(userId, targetId, {
+    const meta = {
       title: song?.title || trackData?.title,
       artist: song?.artist || trackData?.artist,
       artworkUrl: song?.artworkUrl || trackData?.artworkUrl,
@@ -126,10 +184,25 @@ router.post('/:targetId', async (req: AuthenticatedRequest, res: Response): Prom
       composer: (song as any)?.composer || trackData?.composer,
       movieName: (song as any)?.movieName || (song as any)?.album || trackData?.movieName,
       language: (song as any)?.language || trackData?.language
-    });
+    };
+    void SupabaseFavoritesService.addFavorite(userId, targetId, meta);
+    void SupabaseHistoryService.recordListeningEvent({
+      userId,
+      songId: targetId,
+      songTitle: meta.title || targetId,
+      artistName: meta.artist || 'Unknown Artist',
+      musicDirector: meta.composer,
+      language: meta.language,
+      eventType: 'LIKE',
+      durationPlayedSec: 0,
+      totalDurationSec: Math.round((meta.durationMs || 0) / 1000),
+      clientPlatform: 'WEB'
+    }).catch(() => {});
   } else {
     void SupabaseFavoritesService.removeFavorite(userId, targetId);
   }
+
+  RecommendationEngineService.invalidateUserCache(userId);
 
   const resolvedSong =
     syncStore.getSongById(targetId) || RecommendationEngineService.findTrackById(targetId);
@@ -151,6 +224,7 @@ router.delete('/:targetId', async (req: AuthenticatedRequest, res: Response): Pr
 
   syncStore.removeFavorite(userId, targetId);
   void SupabaseFavoritesService.removeFavorite(userId, targetId);
+  RecommendationEngineService.invalidateUserCache(userId);
 
   res.json({
     success: true,

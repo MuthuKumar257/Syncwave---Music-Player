@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -156,6 +157,69 @@ class LibraryViewModel @Inject constructor(
     fun deletePlaylist(playlistId: String) {
         viewModelScope.launch {
             playlistRepository.deletePlaylist(playlistId)
+        }
+    }
+
+    fun playPlaylistNow(playlist: Playlist) {
+        viewModelScope.launch {
+            val songs = playlistRepository.getSongsInPlaylist(playlist.id).first().distinctBy { it.id }
+            if (songs.isEmpty()) {
+                _scanMessage.value = "'${playlist.name}' has no songs to play."
+                return@launch
+            }
+            playbackManager.playPlaylist(songs, 0)
+            _scanMessage.value = "Playing '${playlist.name}'"
+        }
+    }
+
+    fun playPlaylistNext(playlist: Playlist) {
+        viewModelScope.launch {
+            val songs = playlistRepository.getSongsInPlaylist(playlist.id).first()
+            if (songs.isEmpty()) {
+                _scanMessage.value = "'${playlist.name}' has no songs to queue next."
+                return@launch
+            }
+            val inserted = playbackManager.playTracksNext(songs)
+            _scanMessage.value = if (inserted > 0) {
+                "Playing $inserted song(s) from '${playlist.name}' next"
+            } else {
+                "Playlist songs are already playing or up next"
+            }
+        }
+    }
+
+    fun addPlaylistToQueue(playlist: Playlist) {
+        viewModelScope.launch {
+            val songs = playlistRepository.getSongsInPlaylist(playlist.id).first()
+            if (songs.isEmpty()) {
+                _scanMessage.value = "'${playlist.name}' has no songs to add to queue."
+                return@launch
+            }
+            val added = playbackManager.addTracksToQueue(songs)
+            _scanMessage.value = if (added > 0) {
+                "Added $added unique song(s) to queue"
+            } else {
+                "All playlist songs are already in your queue"
+            }
+        }
+    }
+
+    fun addPlaylistToLikedSongs(playlist: Playlist) {
+        viewModelScope.launch {
+            val songs = playlistRepository.getSongsInPlaylist(playlist.id).first().distinctBy { it.id }
+            if (songs.isEmpty()) {
+                _scanMessage.value = "'${playlist.name}' has no songs to add to Liked Songs."
+                return@launch
+            }
+            val newSongs = songs.filter { !it.isFavorite }
+            newSongs.forEach { song ->
+                musicRepository.setFavorite(song.id, true)
+            }
+            _scanMessage.value = if (newSongs.isNotEmpty()) {
+                "Added ${newSongs.size} song(s) to Liked Songs"
+            } else {
+                "All songs in '${playlist.name}' are already in Liked Songs"
+            }
         }
     }
 

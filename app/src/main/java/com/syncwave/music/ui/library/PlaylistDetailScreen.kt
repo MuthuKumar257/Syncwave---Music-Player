@@ -1,5 +1,7 @@
 package com.syncwave.music.ui.library
 
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +24,9 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,10 +53,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.syncwave.music.domain.model.Playlist
 import com.syncwave.music.domain.model.Song
+import com.syncwave.music.domain.repository.MusicRepository
 import com.syncwave.music.domain.repository.PlaylistRepository
 import com.syncwave.music.playback.manager.PlaybackManager
 import com.syncwave.music.ui.components.ArtworkImage
 import com.syncwave.music.ui.components.EmptyStateView
+import com.syncwave.music.ui.components.PlaylistOptionsMenu
 import com.syncwave.music.ui.components.SongListItem
 import com.syncwave.music.ui.components.formatDuration
 import com.syncwave.music.ui.theme.AccentPink
@@ -74,6 +80,7 @@ import javax.inject.Inject
 @HiltViewModel
 class PlaylistDetailViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
+    private val musicRepository: MusicRepository,
     private val playbackManager: PlaybackManager
 ) : ViewModel() {
 
@@ -82,6 +89,9 @@ class PlaylistDetailViewModel @Inject constructor(
 
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
     val songs = _songs.asStateFlow()
+
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage = _statusMessage.asStateFlow()
 
     val playbackState = playbackManager.playbackState
 
@@ -99,10 +109,64 @@ class PlaylistDetailViewModel @Inject constructor(
     }
 
     fun playAll() {
-        val songList = _songs.value
-        if (songList.isNotEmpty()) {
-            playbackManager.playPlaylist(songList, 0)
+        val songList = _songs.value.distinctBy { it.id }
+        if (songList.isEmpty()) {
+            _statusMessage.value = "This playlist has no songs to play."
+            return
         }
+        playbackManager.playPlaylist(songList, 0)
+        _statusMessage.value = "Playing playlist from first song"
+    }
+
+    fun playNextPlaylist() {
+        val songList = _songs.value
+        if (songList.isEmpty()) {
+            _statusMessage.value = "This playlist has no songs to queue next."
+            return
+        }
+        val inserted = playbackManager.playTracksNext(songList)
+        _statusMessage.value = if (inserted > 0) {
+            "Playing $inserted song(s) next"
+        } else {
+            "Playlist songs are already playing or up next"
+        }
+    }
+
+    fun addPlaylistToQueue() {
+        val songList = _songs.value
+        if (songList.isEmpty()) {
+            _statusMessage.value = "This playlist has no songs to add to queue."
+            return
+        }
+        val added = playbackManager.addTracksToQueue(songList)
+        _statusMessage.value = if (added > 0) {
+            "Added $added unique song(s) to queue"
+        } else {
+            "All songs in this playlist are already in your queue"
+        }
+    }
+
+    fun addAllToLikedSongs() {
+        viewModelScope.launch {
+            val songList = _songs.value.distinctBy { it.id }
+            if (songList.isEmpty()) {
+                _statusMessage.value = "This playlist has no songs to add to Liked Songs."
+                return@launch
+            }
+            val newSongs = songList.filter { !it.isFavorite }
+            newSongs.forEach { song ->
+                musicRepository.setFavorite(song.id, true)
+            }
+            _statusMessage.value = if (newSongs.isNotEmpty()) {
+                "Added ${newSongs.size} song(s) to Liked Songs"
+            } else {
+                "All playlist songs are already in Liked Songs"
+            }
+        }
+    }
+
+    fun clearStatusMessage() {
+        _statusMessage.value = null
     }
 
     fun playSong(song: Song) {
@@ -140,7 +204,17 @@ fun PlaylistDetailScreen(
     val playlist by viewModel.playlist.collectAsStateWithLifecycle()
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var showOptionsMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(statusMessage) {
+        statusMessage?.let { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            viewModel.clearStatusMessage()
+        }
+    }
 
     LaunchedEffect(playlistId) {
         viewModel.loadPlaylist(playlistId)
@@ -207,6 +281,34 @@ fun PlaylistDetailScreen(
                     }
                     IconButton(onClick = { showDeleteConfirmDialog = true }) {
                         Icon(imageVector = Icons.Default.Delete, contentDescription = "Delete Playlist", tint = ErrorRed)
+                    }
+                    Box {
+                        IconButton(onClick = { showOptionsMenu = true }) {
+                            Icon(imageVector = Icons.Default.MoreVert, contentDescription = "Playlist Options", tint = TextPrimaryDark)
+                        }
+                        PlaylistOptionsMenu(
+                            expanded = showOptionsMenu,
+                            onDismiss = { showOptionsMenu = false },
+                            onPlayNow = { viewModel.playAll() },
+                            onPlayNext = { viewModel.playNextPlaylist() },
+                            onAddToQueue = { viewModel.addPlaylistToQueue() },
+                            onAddToLikedSongs = { viewModel.addAllToLikedSongs() },
+                            onShare = {
+                                val current = playlist ?: return@PlaylistOptionsMenu
+                                val shareUrl = "https://syncwave.app/playlist/${current.id}"
+                                val coverPart = current.artworkUri?.takeIf { it.isNotBlank() }?.let { "\nCover: $it" } ?: ""
+                                val text = "Listen to the playlist \"${current.name}\" on SyncWave.$coverPart\n$shareUrl"
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, current.name)
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                }
+                                context.startActivity(
+                                    Intent.createChooser(sendIntent, "Share \"${current.name}\"")
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        )
                     }
                 }
             }

@@ -20,7 +20,11 @@ import {
   AlertCircle,
   Pause,
   Play,
-  RotateCcw
+  RotateCcw,
+  MoreVertical,
+  ListPlus,
+  ListEnd,
+  Share2
 } from 'lucide-react';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { usePlayerStore } from '../store/usePlayerStore';
@@ -52,7 +56,10 @@ export const LibraryView: React.FC = () => {
     deleteSong,
     createPlaylist,
     deletePlaylist,
+    fetchPlaylistDetails,
+    getPlaylistSongs,
     toggleFavorite,
+    addTracksToFavorites,
     searchQuery,
     setSearchQuery,
     downloadOnlineTrackToLocal,
@@ -64,12 +71,17 @@ export const LibraryView: React.FC = () => {
     isDownloaded
   } = useLibraryStore();
 
-  const { playSong, setQueue, currentSong, isPlaying } = usePlayerStore();
+  const { playSong, setQueue, playTracksNextInQueue, addTracksToQueue, currentSong, isPlaying } = usePlayerStore();
 
   const [activeTab, setActiveTab] = useState<'songs' | 'playlists' | 'favorites'>('songs');
   const [isDragging, setIsDragging] = useState(false);
   const [isCreatingPlaylist, setIsCreatingPlaylist] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [newPlaylistDesc, setNewPlaylistDesc] = useState('');
+  const [newPlaylistCover, setNewPlaylistCover] = useState('');
+  const [playlistCreateError, setPlaylistCreateError] = useState<string | null>(null);
+  const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null);
+  const [playlistMenuToast, setPlaylistMenuToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [playlistToDelete, setPlaylistToDelete] = useState<{ id: string; name: string } | null>(null);
   const [songToDelete, setSongToDelete] = useState<{ id: string; title: string; isDownloaded: boolean } | null>(null);
   const [isSmartPlaylistOpen, setIsSmartPlaylistOpen] = useState(false);
@@ -137,12 +149,128 @@ export const LibraryView: React.FC = () => {
     }
   };
 
+  const handleDeletePlaylistClick = () => {
+    return playlistToDelete;
+  };
+  void handleDeletePlaylistClick;
+
+  const showPlaylistFeedback = (type: 'success' | 'error', text: string) => {
+    setPlaylistMenuToast({ type, text });
+    window.setTimeout(() => {
+      setPlaylistMenuToast((prev) => (prev?.text === text ? null : prev));
+    }, 3500);
+  };
+
+  const resolvePlaylistTracks = async (playlistId: string): Promise<Song[]> => {
+    const existing = getPlaylistSongs(playlistId);
+    if (existing.length > 0) return existing;
+    const fetched = await fetchPlaylistDetails(playlistId);
+    if (fetched?.songs && fetched.songs.length > 0) return fetched.songs;
+    return getPlaylistSongs(playlistId);
+  };
+
+  const handlePlaylistMenuAction = async (
+    action: 'PLAY_NOW' | 'PLAY_NEXT' | 'ADD_QUEUE' | 'ADD_LIKED' | 'SHARE',
+    pl: { id: string; name: string; artworkUrl?: string }
+  ) => {
+    setOpenCardMenuId(null);
+    const tracks = await resolvePlaylistTracks(pl.id);
+
+    if (action === 'SHARE') {
+      const origin = window.location.origin.includes('localhost') ? 'https://syncwave.app' : window.location.origin;
+      const shareUrl = `${origin}/playlist/${encodeURIComponent(pl.id)}`;
+      const cover = pl.artworkUrl || tracks[0]?.artworkUrl;
+      const coverLine = cover ? `\nCover: ${cover}` : '';
+      const shareText = `Listen to "${pl.name}" (${tracks.length} songs) on SyncWave.${coverLine}\n${shareUrl}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: pl.name, text: shareText, url: shareUrl });
+          showPlaylistFeedback('success', `Shared "${pl.name}"`);
+          return;
+        } catch (err: any) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(`${pl.name} — ${shareUrl}`);
+        showPlaylistFeedback('success', 'Playlist name & shareable link copied');
+      } catch {
+        showPlaylistFeedback('error', 'Unable to share playlist link');
+      }
+      return;
+    }
+
+    if (tracks.length === 0) {
+      showPlaylistFeedback('error', `"${pl.name}" has no songs yet.`);
+      return;
+    }
+
+    if (action === 'PLAY_NOW') {
+      setQueue(tracks, 0);
+      showPlaylistFeedback('success', `Playing "${pl.name}"`);
+      return;
+    }
+
+    if (action === 'PLAY_NEXT') {
+      const inserted = playTracksNextInQueue(tracks);
+      showPlaylistFeedback(
+        'success',
+        inserted > 0
+          ? `Playing ${inserted} song${inserted === 1 ? '' : 's'} from "${pl.name}" next`
+          : 'Playlist songs are already up next or playing'
+      );
+      return;
+    }
+
+    if (action === 'ADD_QUEUE') {
+      const added = addTracksToQueue(tracks);
+      showPlaylistFeedback(
+        'success',
+        added > 0
+          ? `Added ${added} unique song${added === 1 ? '' : 's'} to queue`
+          : 'All songs in this playlist are already in queue'
+      );
+      return;
+    }
+
+    if (action === 'ADD_LIKED') {
+      try {
+        const { addedCount, skippedCount } = await addTracksToFavorites(tracks);
+        if (addedCount > 0) {
+          showPlaylistFeedback(
+            'success',
+            `Added ${addedCount} song${addedCount === 1 ? '' : 's'} to Liked Songs${
+              skippedCount > 0 ? ` (${skippedCount} already liked)` : ''
+            }`
+          );
+        } else {
+          showPlaylistFeedback('success', 'All playlist songs are already in Liked Songs');
+        }
+      } catch (err: any) {
+        showPlaylistFeedback('error', err?.message || 'Failed to add playlist songs to Liked Songs');
+      }
+    }
+  };
+
   const handleCreatePlaylist = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPlaylistName.trim()) return;
-    await createPlaylist(newPlaylistName.trim());
-    setNewPlaylistName('');
-    setIsCreatingPlaylist(false);
+    setPlaylistCreateError(null);
+    try {
+      const created = await createPlaylist(
+        newPlaylistName.trim(),
+        newPlaylistDesc.trim() || undefined,
+        newPlaylistCover.trim() || undefined
+      );
+      setNewPlaylistName('');
+      setNewPlaylistDesc('');
+      setNewPlaylistCover('');
+      setIsCreatingPlaylist(false);
+      setActiveTab('playlists');
+      navigate(`/playlist/${created.id}`);
+    } catch (err: any) {
+      setPlaylistCreateError(err?.message || 'Failed to create playlist');
+    }
   };
 
   const handleOnlineSearch = async (searchTerm?: string) => {
@@ -565,9 +693,30 @@ export const LibraryView: React.FC = () => {
         )}
       </div>
 
-      {/* New Playlist Input Modal */}
+      {/* New Playlist Input Modal / Form */}
       {isCreatingPlaylist && (
-        <form onSubmit={handleCreatePlaylist} className="flex gap-2 max-w-sm">
+        <form
+          onSubmit={handleCreatePlaylist}
+          className="p-4 rounded-card bg-surface border border-hairline max-w-lg space-y-3 shadow-subtle"
+        >
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-text-primary">
+              Create New Playlist
+            </h3>
+            <button
+              type="button"
+              onClick={() => {
+                setIsCreatingPlaylist(false);
+                setPlaylistCreateError(null);
+              }}
+              className="text-text-muted hover:text-text-primary"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          {playlistCreateError && (
+            <p className="text-xs text-semantic-error">{playlistCreateError}</p>
+          )}
           <input
             type="text"
             autoFocus
@@ -575,21 +724,40 @@ export const LibraryView: React.FC = () => {
             placeholder="Playlist name"
             value={newPlaylistName}
             onChange={(e) => setNewPlaylistName(e.target.value)}
-            className="flex-1 bg-surface-elevated border border-hairline rounded-control px-3 py-1.5 text-xs text-text-primary focus:outline-none"
+            className="w-full bg-surface-elevated border border-hairline rounded-control px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
           />
-          <button
-            type="submit"
-            className="px-3 py-1.5 rounded-control bg-primary text-primary-dark text-xs font-medium"
-          >
-            Create
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsCreatingPlaylist(false)}
-            className="px-2.5 py-1.5 rounded-control text-xs text-text-muted hover:text-text-primary"
-          >
-            Cancel
-          </button>
+          <input
+            type="text"
+            placeholder="Description (optional)"
+            value={newPlaylistDesc}
+            onChange={(e) => setNewPlaylistDesc(e.target.value)}
+            className="w-full bg-surface-elevated border border-hairline rounded-control px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+          />
+          <input
+            type="text"
+            placeholder="Cover image URL (optional)"
+            value={newPlaylistCover}
+            onChange={(e) => setNewPlaylistCover(e.target.value)}
+            className="w-full bg-surface-elevated border border-hairline rounded-control px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setIsCreatingPlaylist(false);
+                setPlaylistCreateError(null);
+              }}
+              className="px-3 py-1.5 rounded-control text-xs text-text-muted hover:text-text-primary"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-1.5 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110 transition"
+            >
+              Create Playlist
+            </button>
+          </div>
         </form>
       )}
 
@@ -679,13 +847,7 @@ export const LibraryView: React.FC = () => {
 
                   <SongContextMenu
                     song={song}
-                    context={
-                      song.originType === 'DOWNLOADED' || song.source === 'DOWNLOADED' || isDownloaded(song.id)
-                        ? 'download'
-                        : activeTab === 'favorites'
-                          ? 'liked'
-                          : 'library'
-                    }
+                    context={activeTab === 'favorites' ? 'liked' : 'library'}
                     buttonSize="sm"
                   />
                 </div>
@@ -700,49 +862,160 @@ export const LibraryView: React.FC = () => {
           )}
         </div>
       ) : (
-        /* Playlists Grid */
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          {playlists.map((pl) => (
+        <div className="space-y-3">
+          {playlistMenuToast && (
             <div
-              key={pl.id}
-              className="p-3.5 rounded-card bg-surface border border-hairline hover:bg-surface-elevated transition-colors cursor-pointer group relative flex flex-col justify-between"
+              className={`flex items-center justify-between gap-2 px-3.5 py-2 rounded-card border text-xs ${
+                playlistMenuToast.type === 'error'
+                  ? 'bg-semantic-error/10 border-semantic-error/30 text-semantic-error'
+                  : 'bg-accent/10 border-accent/30 text-accent'
+              }`}
             >
-              <div>
-                <div className="flex items-start justify-between mb-2">
-                  <div className="w-10 h-10 rounded-control bg-surface-elevated border border-hairline flex items-center justify-center text-text-muted">
-                    <Music className="w-4 h-4" />
-                  </div>
-                  {/* Delete Playlist Option */}
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPlaylistToDelete({ id: pl.id, name: pl.name });
-                    }}
-                    className="p-1.5 rounded-control text-text-muted hover:text-semantic-error hover:bg-semantic-error/10 transition-colors opacity-70 group-hover:opacity-100"
-                    title={`Delete ${pl.name}`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <h4 className="text-sm font-medium text-text-primary truncate">{pl.name}</h4>
-                <p className="text-[11px] font-mono text-text-muted mt-0.5 tabular-nums">
-                  {pl.songCount} tracks
-                </p>
-              </div>
+              <span>{playlistMenuToast.text}</span>
+              <button
+                type="button"
+                onClick={() => setPlaylistMenuToast(null)}
+                className="opacity-70 hover:opacity-100"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
-          ))}
+          )}
+
+          {/* Playlists Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+          {playlists
+            .filter(
+              (pl) =>
+                !searchQuery.trim() ||
+                pl.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                (pl.description || '').toLowerCase().includes(searchQuery.toLowerCase())
+            )
+            .map((pl) => {
+              const resolvedTracks = getPlaylistSongs(pl.id);
+              const coverSrc = pl.artworkUrl || resolvedTracks[0]?.artworkUrl;
+              const songTotal = pl.songIds ? pl.songIds.length : pl.songCount || 0;
+              const createdStr = pl.createdAt
+                ? new Date(pl.createdAt).toLocaleDateString()
+                : '';
+
+              return (
+                <div
+                  key={pl.id}
+                  onClick={() => navigate(`/playlist/${pl.id}`)}
+                  className="p-3.5 rounded-card bg-surface border border-hairline hover:bg-surface-elevated hover:border-accent/40 transition-all cursor-pointer group relative flex flex-col justify-between gap-3"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-16 h-16 rounded-control bg-surface-elevated border border-hairline overflow-hidden shrink-0">
+                      <ArtworkImage
+                        src={coverSrc}
+                        alt={pl.name}
+                        iconClassName="w-5 h-5 text-text-muted"
+                      />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <h4 className="text-sm font-semibold text-text-primary truncate group-hover:text-accent transition-colors">
+                        {pl.name}
+                      </h4>
+                      <p className="text-[11px] text-text-muted line-clamp-2 mt-0.5 min-h-[28px]">
+                        {pl.description || 'Personal playlist'}
+                      </p>
+                      <div className="flex items-center gap-1.5 text-[11px] font-mono text-text-tertiary mt-1.5 tabular-nums">
+                        <span>{songTotal} {songTotal === 1 ? 'song' : 'songs'}</span>
+                        {createdStr && (
+                          <>
+                            <span>&bull;</span>
+                            <span>{createdStr}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Card 3-Dot Quick Options Menu (Exact 5 Options) */}
+                    <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        aria-label={`Options for ${pl.name}`}
+                        onClick={() =>
+                          setOpenCardMenuId((prev) => (prev === pl.id ? null : pl.id))
+                        }
+                        className="p-1.5 rounded-control text-text-muted hover:text-text-primary hover:bg-white/10 transition-colors"
+                      >
+                        <MoreVertical className="w-4 h-4" />
+                      </button>
+
+                      {openCardMenuId === pl.id && (
+                        <div
+                          role="menu"
+                          aria-label={`Options for ${pl.name}`}
+                          className="absolute right-0 mt-1 w-48 bg-[#18181b] border border-hairline rounded-card shadow-2xl p-1 z-30 space-y-0.5 text-left"
+                        >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => void handlePlaylistMenuAction('PLAY_NOW', { ...pl, artworkUrl: coverSrc })}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:bg-white/10"
+                          >
+                            <Play className="w-3.5 h-3.5 text-accent" />
+                            <span>Play Now</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => void handlePlaylistMenuAction('PLAY_NEXT', { ...pl, artworkUrl: coverSrc })}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:bg-white/10"
+                          >
+                            <ListPlus className="w-3.5 h-3.5 text-text-muted" />
+                            <span>Play Next</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => void handlePlaylistMenuAction('ADD_QUEUE', { ...pl, artworkUrl: coverSrc })}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:bg-white/10"
+                          >
+                            <ListEnd className="w-3.5 h-3.5 text-text-muted" />
+                            <span>Add to Queue</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => void handlePlaylistMenuAction('ADD_LIKED', { ...pl, artworkUrl: coverSrc })}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:bg-white/10"
+                          >
+                            <Heart className="w-3.5 h-3.5 text-accent" />
+                            <span>Add to Liked Songs</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => void handlePlaylistMenuAction('SHARE', { ...pl, artworkUrl: coverSrc })}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:bg-white/10"
+                          >
+                            <Share2 className="w-3.5 h-3.5 text-text-muted" />
+                            <span>Share</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
 
           {playlists.length === 0 && (
             <div className="col-span-full p-8 text-center bg-surface border border-hairline rounded-card">
-              <p className="text-xs text-text-muted">No custom playlists created yet.</p>
+              <p className="text-xs text-text-muted">No playlists created yet. Create your first playlist to organize your songs.</p>
               <button
                 onClick={() => setIsCreatingPlaylist(true)}
-                className="mt-3 px-3 py-1.5 rounded-control bg-primary text-primary-dark text-xs font-medium"
+                className="mt-3 px-3.5 py-1.5 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110 transition"
               >
                 + Create Playlist
               </button>
             </div>
           )}
+          </div>
         </div>
       )}
 

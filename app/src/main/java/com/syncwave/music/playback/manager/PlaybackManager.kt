@@ -707,6 +707,70 @@ class PlaybackManager @Inject constructor(
         persistPlaybackSession(immediate = true)
     }
 
+    fun addTracksToQueue(songs: List<Song>): Int {
+        val uniqueIncoming = songs.distinctBy { it.id }
+        if (uniqueIncoming.isEmpty()) return 0
+
+        val currentQueue = _playbackState.value.queue
+        if (currentQueue.isEmpty()) {
+            playPlaylist(uniqueIncoming, 0)
+            return uniqueIncoming.size
+        }
+
+        val existingIds = currentQueue.map { it.id }.toSet()
+        val toAdd = uniqueIncoming.filter { it.id !in existingIds }
+        if (toAdd.isEmpty()) return 0
+
+        exoPlayer.addMediaItems(toAdd.map { toMediaItem(it) })
+        _playbackState.update { it.copy(queue = it.queue + toAdd) }
+        sessionCoordinator.publishActiveState(_playbackState.value)
+        persistPlaybackSession(immediate = true)
+        return toAdd.size
+    }
+
+    fun playTracksNext(songs: List<Song>): Int {
+        val uniqueIncoming = songs.distinctBy { it.id }
+        if (uniqueIncoming.isEmpty()) return 0
+
+        val currentQueue = _playbackState.value.queue
+        if (currentQueue.isEmpty()) {
+            playPlaylist(uniqueIncoming, 0)
+            return uniqueIncoming.size
+        }
+
+        val curIdx = _playbackState.value.queueIndex.coerceIn(0, currentQueue.lastIndex)
+        val currentSong = currentQueue.getOrNull(curIdx)
+        val toInsert = uniqueIncoming.filter { it.id != currentSong?.id }
+        if (toInsert.isEmpty()) return 0
+
+        val insertIds = toInsert.map { it.id }.toSet()
+        val filtered = currentQueue.filterIndexed { index, s -> index == curIdx || s.id !in insertIds }.toMutableList()
+        val newCurIdx = filtered.indexOfFirst { it.id == currentSong?.id }.coerceAtLeast(0)
+        filtered.addAll(newCurIdx + 1, toInsert)
+
+        // Synchronize ExoPlayer upcoming items while leaving the currently playing item undisturbed
+        for (i in (exoPlayer.mediaItemCount - 1) downTo (newCurIdx + 1)) {
+            exoPlayer.removeMediaItem(i)
+        }
+        for (i in (newCurIdx - 1) downTo 0) {
+            exoPlayer.removeMediaItem(i)
+        }
+        val before = filtered.subList(0, newCurIdx).map { toMediaItem(it) }
+        val after = filtered.subList(newCurIdx + 1, filtered.size).map { toMediaItem(it) }
+        if (before.isNotEmpty()) exoPlayer.addMediaItems(0, before)
+        if (after.isNotEmpty()) exoPlayer.addMediaItems(after)
+
+        _playbackState.update {
+            it.copy(
+                queue = filtered,
+                queueIndex = newCurIdx
+            )
+        }
+        sessionCoordinator.publishActiveState(_playbackState.value)
+        persistPlaybackSession(immediate = true)
+        return toInsert.size
+    }
+
     fun clearQueue() {
         val currentSong = _playbackState.value.currentSong
         if (currentSong != null) {

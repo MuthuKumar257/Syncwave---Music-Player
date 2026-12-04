@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   Search,
   Film,
@@ -29,6 +29,7 @@ import {
 
 export const DiscoverView: React.FC = () => {
   const navigate = useNavigate();
+  const { artistId } = useParams<{ artistId?: string }>();
   const { preferences } = useRecommendationStore();
 
   const [query, setQuery] = useState('');
@@ -172,6 +173,13 @@ export const DiscoverView: React.FC = () => {
   }, [query]);
 
   useEffect(() => {
+    if (artistId && artistId.trim()) {
+      const decodedArtist = decodeURIComponent(artistId);
+      setQuery(decodedArtist);
+      performSearch(decodedArtist, 'ALL', 'ALL', 'ALL');
+      return;
+    }
+
     const primaryLang = preferences?.preferredLanguages?.[0];
     const initialQuery =
       primaryLang === 'Hindi'
@@ -190,7 +198,7 @@ export const DiscoverView: React.FC = () => {
         ? 'Levitating'
         : 'Vaaranam Aayiram';
     performSearch(initialQuery, selectedType, selectedLanguage, selectedPlatform);
-  }, [performSearch, preferences?.preferredLanguages]);
+  }, [artistId, performSearch, preferences?.preferredLanguages]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();

@@ -39,7 +39,7 @@ interface RecommendationStore {
   likedTrackIds: Set<string>;
 
   // Actions
-  fetchFeed: (languageOverride?: string, options?: { isPullRefresh?: boolean; force?: boolean }) => Promise<void>;
+  fetchFeed: (languageOverride?: string, options?: { isPullRefresh?: boolean; force?: boolean; silent?: boolean }) => Promise<void>;
   fetchBaseFeed: (languageOverride?: string) => Promise<void>;
   retryFeed: () => Promise<void>;
   retrySection: (sectionKey: string) => Promise<void>;
@@ -48,6 +48,7 @@ interface RecommendationStore {
   updatePreferences: (updates: Partial<UserMusicPreference>) => Promise<void>;
   resetPreferences: () => Promise<void>;
   sendFeedback: (targetId: string, feedbackType: 'LIKE' | 'DISLIKE' | 'HIDE', targetType?: 'SONG' | 'SOUNDTRACK' | 'ARTIST') => Promise<void>;
+  removeTrackFromRecommendations: (songId: string) => void;
   logListeningEvent: (event: {
     songId: string;
     songTitle: string;
@@ -235,9 +236,11 @@ export const useRecommendationStore = create<RecommendationStore>((set, get) => 
       return task;
     },
 
-    fetchFeed: async (languageOverride?: string, options?: { isPullRefresh?: boolean; force?: boolean }) => {
-      // Trigger base catalogue fetch in parallel so songs are guaranteed available
-      get().fetchBaseFeed(languageOverride).catch(() => {});
+    fetchFeed: async (languageOverride?: string, options?: { isPullRefresh?: boolean; force?: boolean; silent?: boolean }) => {
+      // Trigger base catalogue fetch in parallel so songs are guaranteed available unless silent background refresh
+      if (!options?.silent) {
+        get().fetchBaseFeed(languageOverride).catch(() => {});
+      }
 
       // Prevent multiple simultaneous refresh/fetch requests
       if (inFlightFeedRequest) {
@@ -245,12 +248,15 @@ export const useRecommendationStore = create<RecommendationStore>((set, get) => 
       }
 
       const isPullRefresh = Boolean(options?.isPullRefresh);
+      const isSilent = Boolean(options?.silent);
       const hasExistingFeed = Boolean(get().feed);
-      set({
-        isLoading: !hasExistingFeed && !isPullRefresh,
-        isRefreshing: isPullRefresh,
-        feedError: null
-      });
+      if (!isSilent) {
+        set({
+          isLoading: !hasExistingFeed && !isPullRefresh,
+          isRefreshing: isPullRefresh,
+          feedError: null
+        });
+      }
 
       const requestTask = (async () => {
         try {
@@ -552,11 +558,57 @@ export const useRecommendationStore = create<RecommendationStore>((set, get) => 
       }
     },
 
+    removeTrackFromRecommendations: (songId: string) => {
+      if (!songId) return;
+      const newHidden = new Set(get().hiddenTrackIds);
+      newHidden.add(songId);
+      const filterList = (list?: UnifiedTrack[]) =>
+        list ? list.filter((t) => t.id !== songId) : list;
+
+      const curFeed = get().feed;
+      const nextFeed = curFeed
+        ? {
+            ...curFeed,
+            madeForYou: filterList(curFeed.madeForYou) || [],
+            recommendedForYou: filterList(curFeed.recommendedForYou) || [],
+            trendingInLanguages: filterList(curFeed.trendingInLanguages) || [],
+            newReleases: filterList(curFeed.newReleases) || [],
+            discoverNewMusic: filterList(curFeed.discoverNewMusic) || [],
+            discoverSomethingNew: filterList(curFeed.discoverSomethingNew),
+            recentlyPlayed: filterList(curFeed.recentlyPlayed) || [],
+            songsYouMayLike: filterList(curFeed.songsYouMayLike),
+            similarToFavouriteSongs: filterList(curFeed.similarToFavouriteSongs),
+            popularSongs: filterList(curFeed.popularSongs),
+            basedOnFavouriteArtists: filterList(curFeed.basedOnFavouriteArtists),
+            basedOnFavouriteDirectors: filterList(curFeed.basedOnFavouriteDirectors)
+          }
+        : null;
+
+      const curBase = get().baseSections;
+      const nextBase = curBase
+        ? {
+            ...curBase,
+            recommended: filterList(curBase.recommended) || [],
+            trending: filterList(curBase.trending) || [],
+            recentlyAdded: filterList(curBase.recentlyAdded) || [],
+            popularSongs: filterList(curBase.popularSongs) || [],
+            allAvailable: filterList(curBase.allAvailable) || []
+          }
+        : null;
+
+      set({
+        hiddenTrackIds: newHidden,
+        feed: nextFeed,
+        baseSections: nextBase,
+        baseCatalogue: get().baseCatalogue.filter((t) => t.id !== songId)
+      });
+    },
+
     logListeningEvent: async (event) => {
       try {
         await fetch('/api/listening-events', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders(),
           body: JSON.stringify({
             ...event,
             clientPlatform: 'WEB'

@@ -182,12 +182,57 @@ export class SupabasePlaylistsService {
   }
 
   /**
+   * Ensure a song row exists in local store & Supabase songs table before FK insertion into playlist_songs
+   */
+  private static async ensureSongExists(songId: string, songMetadata?: any): Promise<void> {
+    if (!songId) return;
+    if (songMetadata?.id && songMetadata?.title) {
+      await this.saveSong({
+        ...songMetadata,
+        id: songMetadata.id || songId,
+        externalUrl: songMetadata.externalUrl || songMetadata.sourceUrl || ''
+      });
+      return;
+    }
+
+    const resolved = await this.resolveTrack(songId);
+    if (resolved) {
+      const normalizedSource =
+        resolved.sourcePlatform === 'YOUTUBE' ||
+        resolved.sourcePlatform === 'SPOTIFY'
+          ? resolved.sourcePlatform
+          : 'LOCAL';
+      await this.saveSong({
+        id: resolved.id,
+        title: resolved.title || `Track ${resolved.id.substring(0, 8)}`,
+        artist: resolved.artist || 'Unknown Artist',
+        album: resolved.album || 'SyncWave Album',
+        durationMs: resolved.durationMs || 0,
+        artworkUrl: resolved.artworkUrl,
+        source: normalizedSource,
+        externalUrl: resolved.sourceUrl || ''
+      });
+      return;
+    }
+
+    await this.saveSong({
+      id: songId,
+      title: `Track ${songId.substring(0, 8)}`,
+      artist: 'Unknown Artist',
+      album: 'SyncWave Playlist',
+      durationMs: 0,
+      source: 'LOCAL'
+    });
+  }
+
+  /**
    * Fetch all playlists belonging to a specific authenticated user
    */
   public static async getUserPlaylists(userId: string): Promise<Array<PlaylistData & { songs: UnifiedTrack[]; songCount: number; totalDurationMs: number }>> {
     if (!userId) return [];
 
     let playlists: PlaylistData[] = [];
+    let supabaseQueried = false;
 
     // Query Supabase if configured
     if (this.isConfigured()) {
@@ -196,10 +241,11 @@ export class SupabasePlaylistsService {
           method: 'GET',
           query: `user_id=eq.${encodeURIComponent(userId)}&order=created_at.desc`
         });
+        supabaseQueried = true;
 
         if (Array.isArray(rows) && rows.length > 0) {
           for (const row of rows) {
-            // Fetch playlist_songs
+            // Fetch playlist_songs ordered by order_index
             let songIds: string[] = [];
             try {
               const itemRows = await this.supabaseRequest<any[]>('playlist_songs', {
@@ -207,7 +253,7 @@ export class SupabasePlaylistsService {
                 query: `playlist_id=eq.${encodeURIComponent(row.id)}&order=order_index.asc`
               });
               if (Array.isArray(itemRows)) {
-                songIds = itemRows.map((ir) => ir.song_id);
+                songIds = Array.from(new Set(itemRows.map((ir) => ir.song_id).filter(Boolean)));
               }
             } catch {}
 
@@ -234,8 +280,8 @@ export class SupabasePlaylistsService {
       }
     }
 
-    // Fallback to in-memory store if Supabase returned nothing or is offline
-    if (playlists.length === 0) {
+    // Fallback to in-memory store if Supabase is not configured or failed
+    if (!supabaseQueried) {
       playlists = syncStore.getUserPlaylists(userId);
     }
 
@@ -376,32 +422,37 @@ export class SupabasePlaylistsService {
     userId: string,
     data: {
       name: string;
-      description?: string;
-      artworkUrl?: string;
+      description?: string | null;
+      artworkUrl?: string | null;
       songIds?: string[];
       songs?: any[];
     }
   ): Promise<PlaylistData & { songs: UnifiedTrack[]; songCount: number; totalDurationMs: number }> {
-    const rawSongIds = Array.isArray(data.songIds) ? data.songIds : [];
+    const rawSongIds: string[] = Array.isArray(data.songIds) ? [...data.songIds] : [];
     const songsList = Array.isArray(data.songs) ? data.songs : [];
 
-    // Save any passed song metadata
+    // Save any passed song metadata first
     for (const song of songsList) {
       if (song?.id) {
-        await this.saveSong(song);
+        await this.ensureSongExists(song.id, song);
         if (!rawSongIds.includes(song.id)) {
           rawSongIds.push(song.id);
         }
       }
     }
 
+    const dedupedSongIds = Array.from(new Set(rawSongIds.filter(Boolean)));
+    for (const sId of dedupedSongIds) {
+      await this.ensureSongExists(sId);
+    }
+
     // Create in local store first
     const localPl = syncStore.createPlaylist(
       userId,
-      data.name,
-      data.artworkUrl,
-      data.description,
-      rawSongIds
+      data.name.trim(),
+      data.artworkUrl || undefined,
+      data.description || '',
+      dedupedSongIds
     );
 
     // Persist in Supabase if configured
@@ -422,9 +473,9 @@ export class SupabasePlaylistsService {
           }
         });
 
-        // Insert playlist_songs entries
-        for (let i = 0; i < rawSongIds.length; i++) {
-          const songId = rawSongIds[i];
+        // Insert playlist_songs entries in exact order
+        for (let i = 0; i < dedupedSongIds.length; i++) {
+          const songId = dedupedSongIds[i];
           await this.supabaseRequest('playlist_songs', {
             method: 'POST',
             prefer: 'resolution=merge-duplicates',
@@ -434,7 +485,7 @@ export class SupabasePlaylistsService {
               order_index: i,
               added_at: new Date().toISOString()
             }
-          }).catch(() => {});
+          });
         }
       } catch (err: any) {
         if (!err?.message?.includes('PGRST205')) {
@@ -466,41 +517,69 @@ export class SupabasePlaylistsService {
     songId: string,
     songMetadata?: any
   ): Promise<(PlaylistData & { songs: UnifiedTrack[]; songCount: number; totalDurationMs: number }) | null> {
+    return this.addSongsToPlaylist(playlistId, userId, [{ songId, song: songMetadata }]);
+  }
+
+  /**
+   * Batch add one or more songs to an existing playlist, preserving order and preventing duplicates
+   */
+  public static async addSongsToPlaylist(
+    playlistId: string,
+    userId: string,
+    items: Array<{ songId?: string; trackId?: string; song?: any; track?: any } | string>
+  ): Promise<(PlaylistData & { songs: UnifiedTrack[]; songCount: number; totalDurationMs: number }) | null> {
     const playlist = await this.getPlaylistById(playlistId, userId);
     if (!playlist) return null;
 
-    // Save song metadata if provided
-    if (songMetadata?.id) {
-      await this.saveSong(songMetadata);
+    const currentIds = new Set(playlist.songIds);
+    const newlyAddedIds: string[] = [];
+
+    for (const item of items) {
+      const rawId =
+        typeof item === 'string'
+          ? item
+          : item.songId || item.trackId || item.song?.id || item.track?.id;
+      const meta = typeof item === 'string' ? undefined : item.song || item.track;
+      if (!rawId) continue;
+
+      await this.ensureSongExists(rawId, meta);
+      if (!currentIds.has(rawId)) {
+        currentIds.add(rawId);
+        playlist.songIds.push(rawId);
+        newlyAddedIds.push(rawId);
+      }
     }
 
-    // Prevent duplicate entries
-    if (!playlist.songIds.includes(songId)) {
-      playlist.songIds.push(songId);
+    if (newlyAddedIds.length > 0) {
       playlist.updatedAt = new Date().toISOString();
-      syncStore.playlists.set(playlistId, playlist);
+      syncStore.updatePlaylist(playlistId, {
+        songIds: playlist.songIds,
+        updatedAt: playlist.updatedAt
+      });
 
-      // Persist in Supabase
       if (this.isConfigured()) {
         try {
-          await this.supabaseRequest('playlist_songs', {
-            method: 'POST',
-            prefer: 'resolution=merge-duplicates',
-            body: {
-              playlist_id: playlistId,
-              song_id: songId,
-              order_index: playlist.songIds.length - 1,
-              added_at: new Date().toISOString()
-            }
-          });
+          const startOrder = playlist.songIds.length - newlyAddedIds.length;
+          for (let i = 0; i < newlyAddedIds.length; i++) {
+            await this.supabaseRequest('playlist_songs', {
+              method: 'POST',
+              prefer: 'resolution=merge-duplicates',
+              body: {
+                playlist_id: playlistId,
+                song_id: newlyAddedIds[i],
+                order_index: startOrder + i,
+                added_at: new Date().toISOString()
+              }
+            });
+          }
           await this.supabaseRequest('playlists', {
             method: 'PATCH',
-            query: `id=eq.${encodeURIComponent(playlistId)}`,
+            query: `id=eq.${encodeURIComponent(playlistId)}&user_id=eq.${encodeURIComponent(userId)}`,
             body: { updated_at: playlist.updatedAt }
           });
         } catch (err: any) {
           if (!err?.message?.includes('PGRST205')) {
-            console.warn('[SupabasePlaylistsService] addSongToPlaylist error:', err?.message || err);
+            console.warn('[SupabasePlaylistsService] addSongsToPlaylist error:', err?.message || err);
           }
         }
       }
@@ -510,7 +589,7 @@ export class SupabasePlaylistsService {
   }
 
   /**
-   * Remove a song from a playlist
+   * Remove a song from a playlist (never removes from songs library)
    */
   public static async removeSongFromPlaylist(
     playlistId: string,
@@ -520,9 +599,13 @@ export class SupabasePlaylistsService {
     const playlist = await this.getPlaylistById(playlistId, userId);
     if (!playlist) return null;
 
-    playlist.songIds = playlist.songIds.filter((id) => id !== songId);
+    const nextIds = playlist.songIds.filter((id) => id !== songId);
+    playlist.songIds = nextIds;
     playlist.updatedAt = new Date().toISOString();
-    syncStore.playlists.set(playlistId, playlist);
+    syncStore.updatePlaylist(playlistId, {
+      songIds: nextIds,
+      updatedAt: playlist.updatedAt
+    });
 
     // Persist in Supabase
     if (this.isConfigured()) {
@@ -533,7 +616,7 @@ export class SupabasePlaylistsService {
         });
         await this.supabaseRequest('playlists', {
           method: 'PATCH',
-          query: `id=eq.${encodeURIComponent(playlistId)}`,
+          query: `id=eq.${encodeURIComponent(playlistId)}&user_id=eq.${encodeURIComponent(userId)}`,
           body: { updated_at: playlist.updatedAt }
         });
       } catch (err: any) {
@@ -547,35 +630,56 @@ export class SupabasePlaylistsService {
   }
 
   /**
-   * Update playlist metadata and/or reorder its songs
+   * Update playlist metadata and/or reorder/replace its songs
    */
   public static async updatePlaylist(
     playlistId: string,
     userId: string,
     updates: {
       name?: string;
-      description?: string;
-      artworkUrl?: string;
+      description?: string | null;
+      artworkUrl?: string | null;
       isFavorite?: boolean;
       songIds?: string[];
+      songs?: any[];
     }
   ): Promise<(PlaylistData & { songs: UnifiedTrack[]; songCount: number; totalDurationMs: number }) | null> {
     const existing = await this.getPlaylistById(playlistId, userId);
     if (!existing) return null;
 
-    const nextSongIds = Array.isArray(updates.songIds) ? [...updates.songIds] : existing.songIds;
+    if (Array.isArray(updates.songs)) {
+      for (const s of updates.songs) {
+        if (s?.id) {
+          await this.ensureSongExists(s.id, s);
+        }
+      }
+    }
+
+    const nextSongIds = Array.isArray(updates.songIds)
+      ? Array.from(new Set(updates.songIds.filter(Boolean)))
+      : existing.songIds;
+
+    if (Array.isArray(updates.songIds)) {
+      for (const sId of nextSongIds) {
+        await this.ensureSongExists(sId);
+      }
+    }
 
     const updatedPl: PlaylistData = {
-      ...existing,
-      name: updates.name !== undefined ? updates.name : existing.name,
-      description: updates.description !== undefined ? updates.description : existing.description,
-      artworkUrl: updates.artworkUrl !== undefined ? updates.artworkUrl : existing.artworkUrl,
+      id: existing.id,
+      userId: existing.userId,
+      name: updates.name !== undefined ? updates.name.trim() : existing.name,
+      description:
+        updates.description !== undefined ? updates.description || '' : existing.description,
+      artworkUrl:
+        updates.artworkUrl !== undefined ? updates.artworkUrl || undefined : existing.artworkUrl,
       isFavorite: updates.isFavorite !== undefined ? updates.isFavorite : existing.isFavorite,
       songIds: nextSongIds,
+      createdAt: existing.createdAt,
       updatedAt: new Date().toISOString()
     };
 
-    syncStore.playlists.set(playlistId, updatedPl);
+    syncStore.updatePlaylist(playlistId, updatedPl);
 
     // Persist in Supabase
     if (this.isConfigured()) {
@@ -594,7 +698,6 @@ export class SupabasePlaylistsService {
 
         // If songIds were updated, update playlist_songs order
         if (Array.isArray(updates.songIds)) {
-          // Delete existing entries and re-insert in exact order
           await this.supabaseRequest('playlist_songs', {
             method: 'DELETE',
             query: `playlist_id=eq.${encodeURIComponent(playlistId)}`
@@ -610,7 +713,7 @@ export class SupabasePlaylistsService {
                 order_index: i,
                 added_at: new Date().toISOString()
               }
-            }).catch(() => {});
+            });
           }
         }
       } catch (err: any) {
@@ -624,10 +727,10 @@ export class SupabasePlaylistsService {
   }
 
   /**
-   * Delete a playlist and its associations
+   * Delete a playlist and its associations (verifies ownership in Supabase & local store)
    */
   public static async deletePlaylist(playlistId: string, userId: string): Promise<boolean> {
-    const existing = syncStore.getPlaylistById(playlistId);
+    const existing = await this.getPlaylistById(playlistId, userId);
     if (!existing || existing.userId !== userId) {
       return false;
     }

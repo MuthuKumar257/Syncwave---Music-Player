@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLibraryStore, MobilePlaylist } from '../store/useLibraryStore';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { sharePlaylist, getPlaylistShareUrl, getPlaylistShareMessage } from '../utils/shareUtils';
+import { PLAYLIST_MENU_OPTIONS } from '../components/common/PlaylistOptionsMenuModal';
 import { Track } from '../api/types';
 
 const track1: Track = {
@@ -427,6 +428,59 @@ describe('Playlist Details and Song Management Test Suite (Mobile)', () => {
       // Another user has 0 playlists from TEST_USER
       expect(useLibraryStore.getState().playlists.some((p) => p.id === playlist.id)).toBe(false);
       expect(useLibraryStore.getState().getPlaylistById(playlist.id)).toBeUndefined();
+    });
+  });
+
+  describe('6. Standardized 5-Option Playlist Three-Dot Menu', () => {
+    it('defines exactly the 5 required playlist three-dot menu options', () => {
+      expect(PLAYLIST_MENU_OPTIONS).toEqual([
+        'Play Now',
+        'Play Next',
+        'Add to Queue',
+        'Add to Liked Songs',
+        'Share'
+      ]);
+    });
+
+    it('Play Next inserts playlist tracks preserving order without duplicates and Add to Queue appends unique tracks', async () => {
+      const player = usePlayerStore.getState();
+      await player.playTrack(track1, [track1]);
+
+      // Play Next inserts track2 then track3 immediately after track1 without duplicating track1
+      const inserted = usePlayerStore.getState().playTracksNextInQueue([track2, track3, track1]);
+      expect(inserted).toBe(2);
+      expect(usePlayerStore.getState().queue.map((t) => t.id)).toEqual([
+        track1.id,
+        track2.id,
+        track3.id
+      ]);
+
+      // Add to Queue appends track4 while skipping already queued track2/track3
+      const appended = usePlayerStore.getState().addTracksToQueue([track2, track4, track3]);
+      expect(appended).toBe(1);
+      expect(usePlayerStore.getState().queue.map((t) => t.id)).toEqual([
+        track1.id,
+        track2.id,
+        track3.id,
+        track4.id
+      ]);
+    });
+
+    it('Add to Liked Songs adds playlist songs without duplicate favorites and Share includes name, cover and link', async () => {
+      const lib = useLibraryStore.getState();
+      const res1 = await lib.addTracksToFavorites([track1, track2, track1]);
+      expect(res1.addedCount).toBe(2);
+      expect(useLibraryStore.getState().favorites).toEqual([track1.id, track2.id]);
+
+      const res2 = await useLibraryStore.getState().addTracksToFavorites([track2, track3]);
+      expect(res2.addedCount).toBe(1);
+      expect(res2.skippedCount).toBe(1);
+      expect(useLibraryStore.getState().favorites).toContain(track3.id);
+
+      const msg = getPlaylistShareMessage('Workout Boost', 'pl_999', 'https://example.com/cover.jpg');
+      expect(msg).toContain('Workout Boost');
+      expect(msg).toContain('https://example.com/cover.jpg');
+      expect(msg).toContain('https://syncwave.app/playlist/pl_999');
     });
   });
 });

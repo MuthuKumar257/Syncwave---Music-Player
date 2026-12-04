@@ -252,6 +252,14 @@ export const HomeScreen: React.FC = () => {
     return filterByLang(feed?.songsYouMayLike || []);
   }, [feed, filterByLang]);
 
+  const yourListeningMood = useMemo(() => {
+    return {
+      mood: feed?.yourListeningMood?.mood || '',
+      reason: feed?.yourListeningMood?.reason || 'Matched to your listening mood',
+      tracks: filterByLang(feed?.yourListeningMood?.tracks || []),
+    };
+  }, [feed, filterByLang]);
+
   const recommendedTracks = madeForYou;
   const similarSongs = similarToFavouriteSongs;
 
@@ -615,6 +623,18 @@ export const HomeScreen: React.FC = () => {
               title="Continue Listening"
               subtitle="Pick up where you left off"
               tracks={continueListening}
+              onPlay={playTrack}
+            />
+
+            {/* 12b. Your Listening Mood */}
+            <SectionBlock
+              title="Your Listening Mood"
+              subtitle={
+                yourListeningMood.mood
+                  ? `${yourListeningMood.mood} · ${yourListeningMood.reason}`
+                  : yourListeningMood.reason
+              }
+              tracks={yourListeningMood.tracks}
               onPlay={playTrack}
             />
 

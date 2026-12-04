@@ -266,6 +266,9 @@ router.post('/recommendations/listening-stat', optionalAuth, async (req: Request
       genre,
       playCount,
       replayCount,
+      completed,
+      completedCount,
+      completionPercentage,
       totalListeningDurationMs,
       skipCount,
       lastPlayedAt,
@@ -276,6 +279,9 @@ router.post('/recommendations/listening-stat', optionalAuth, async (req: Request
       res.status(400).json({ success: false, message: 'songId and songName are required' });
       return;
     }
+
+    const effectiveCompletedCount =
+      typeof completedCount === 'number' ? completedCount : completed ? 1 : 0;
 
     // Always record locally for instant real-time analytics & offline cache
     const stat = syncStore.recordSongListening(userId, {
@@ -288,6 +294,8 @@ router.post('/recommendations/listening-stat', optionalAuth, async (req: Request
       genre,
       playCount,
       replayCount,
+      completedCount: effectiveCompletedCount > 0 ? effectiveCompletedCount : undefined,
+      completionPercentage,
       totalListeningDurationMs,
       skipCount,
       lastPlayedAt,
@@ -295,11 +303,15 @@ router.post('/recommendations/listening-stat', optionalAuth, async (req: Request
     });
 
     const eventType =
-      (replayCount || 0) > 0
-        ? 'REPLAY'
-        : (skipCount || 0) > 0
-          ? 'SKIP'
-          : 'PLAY';
+      effectiveCompletedCount > 0 || completed
+        ? 'COMPLETE'
+        : (replayCount || 0) > 0
+          ? 'REPLAY'
+          : (skipCount || 0) > 0
+            ? 'SKIP'
+            : isFavorite === true
+              ? 'LIKE'
+              : 'PLAY';
 
     // Record listening event
     await SupabaseHistoryService.recordListeningEvent({

@@ -85,6 +85,7 @@ import com.syncwave.music.domain.repository.DownloadStatus
 import com.syncwave.music.domain.repository.DownloadTaskInfo
 import com.syncwave.music.ui.components.EmptyStateView
 import com.syncwave.music.ui.components.PlaylistCard
+import com.syncwave.music.ui.components.PlaylistOptionsMenu
 import com.syncwave.music.ui.components.SongListItem
 import com.syncwave.music.ui.theme.AccentAmber
 import com.syncwave.music.ui.theme.BackgroundDark
@@ -403,11 +404,36 @@ fun LibraryScreen(
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             items(uiState.playlists, key = { it.id }) { playlist ->
+                                var menuExpanded by remember { mutableStateOf(false) }
                                 PlaylistCard(
                                     playlist = playlist,
                                     onClick = { onNavigateToPlaylist(playlist.id) },
-                                    onDeleteClick = { playlistToDelete = playlist },
-                                    cardWidth = 160.dp
+                                    onMoreClick = { menuExpanded = true },
+                                    cardWidth = 160.dp,
+                                    menuContent = {
+                                        PlaylistOptionsMenu(
+                                            expanded = menuExpanded,
+                                            onDismiss = { menuExpanded = false },
+                                            onPlayNow = { viewModel.playPlaylistNow(playlist) },
+                                            onPlayNext = { viewModel.playPlaylistNext(playlist) },
+                                            onAddToQueue = { viewModel.addPlaylistToQueue(playlist) },
+                                            onAddToLikedSongs = { viewModel.addPlaylistToLikedSongs(playlist) },
+                                            onShare = {
+                                                val shareUrl = "https://syncwave.app/playlist/${playlist.id}"
+                                                val coverPart = playlist.artworkUri?.takeIf { it.isNotBlank() }?.let { "\nCover: $it" } ?: ""
+                                                val text = "Listen to the playlist \"${playlist.name}\" on SyncWave.$coverPart\n$shareUrl"
+                                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_SUBJECT, playlist.name)
+                                                    putExtra(Intent.EXTRA_TEXT, text)
+                                                }
+                                                context.startActivity(
+                                                    Intent.createChooser(sendIntent, "Share \"${playlist.name}\"")
+                                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                )
+                                            }
+                                        )
+                                    }
                                 )
                             }
                         }

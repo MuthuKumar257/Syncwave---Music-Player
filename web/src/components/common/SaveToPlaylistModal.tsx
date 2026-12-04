@@ -41,7 +41,7 @@ export const SaveToPlaylistModal: React.FC<SaveToPlaylistModalProps> = ({
 
     try {
       const created = await createPlaylist(trimmed);
-      await addSongToPlaylist(created.id, song.id);
+      await addSongToPlaylist(created.id, song);
       setNewPlaylistName('');
       setIsCreating(false);
       showToast(`Created & added to "${trimmed}"`);
@@ -56,7 +56,7 @@ export const SaveToPlaylistModal: React.FC<SaveToPlaylistModalProps> = ({
         await removeSongFromPlaylist(playlistId, song.id);
         showToast(`Removed from "${playlistName}"`);
       } else {
-        await addSongToPlaylist(playlistId, song.id);
+        await addSongToPlaylist(playlistId, song);
         showToast(`Added to "${playlistName}"`);
       }
     } catch (err: any) {

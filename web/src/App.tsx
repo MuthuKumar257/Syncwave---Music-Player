@@ -9,6 +9,7 @@ import { YouTubeAudioEngine } from './components/player/YouTubeAudioEngine';
 import { DevicePickerModal } from './components/player/DevicePickerModal';
 import { HomeView } from './views/HomeView';
 import { LibraryView } from './views/LibraryView';
+import { PlaylistDetailView } from './views/PlaylistDetailView';
 import { SchedulerView } from './views/SchedulerView';
 import { DiscoverView } from './views/DiscoverView';
 import { ProfileView } from './views/ProfileView';
@@ -81,6 +82,7 @@ export const App: React.FC = () => {
   }, [loadLibrary, syncLibrary, initScheduler, restorePlaybackSession, persistCurrentSession]);
 
   useEffect(() => {
+    void loadLibrary();
     if (isAuthenticated && token) {
       void startSessionSync(token);
       const handleUnload = () => {
@@ -93,7 +95,7 @@ export const App: React.FC = () => {
     } else {
       void stopSessionSync();
     }
-  }, [isAuthenticated, token, startSessionSync, stopSessionSync]);
+  }, [isAuthenticated, token, startSessionSync, stopSessionSync, loadLibrary]);
 
   // Global Keyboard Shortcuts
   useEffect(() => {
@@ -170,7 +172,7 @@ export const App: React.FC = () => {
             <Route path="/settings" element={<Navigate to="/profile?tab=settings" replace />} />
             <Route path="/song/:songId" element={<SongPreviewView />} />
             <Route path="/artist/:artistId" element={<DiscoverView />} />
-            <Route path="/playlist/:playlistId" element={<LibraryView />} />
+            <Route path="/playlist/:playlistId" element={<PlaylistDetailView />} />
             <Route path="/login" element={<LoginView />} />
             <Route path="/signup" element={<SignUpView />} />
             <Route path="/auth/google/callback" element={<GoogleCallbackView />} />

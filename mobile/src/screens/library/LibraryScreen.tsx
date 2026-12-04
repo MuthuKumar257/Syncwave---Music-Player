@@ -16,11 +16,12 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/types';
 import { useLocalMusicStore } from '../../store/useLocalMusicStore';
-import { useLibraryStore } from '../../store/useLibraryStore';
+import { MobilePlaylist, useLibraryStore } from '../../store/useLibraryStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { useDownloadStore } from '../../store/useDownloadStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { TrackCard } from '../../components/cards/TrackCard';
+import { PlaylistOptionsMenuModal } from '../../components/common/PlaylistOptionsMenuModal';
 import { Colors } from '../../theme/colors';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
@@ -48,6 +49,8 @@ export const LibraryScreen: React.FC = () => {
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const [isCreatingPlaylist, setIsCreatingPlaylist] = useState(false);
   const [newPlaylistTitle, setNewPlaylistTitle] = useState('');
+  const [newPlaylistDesc, setNewPlaylistDesc] = useState('');
+  const [menuPlaylist, setMenuPlaylist] = useState<MobilePlaylist | null>(null);
 
   useEffect(() => {
     if (isAuthenticated && user?.id) {
@@ -68,9 +71,11 @@ export const LibraryScreen: React.FC = () => {
       Alert.alert('Playlist Name', 'Please enter a name for the playlist.');
       return;
     }
-    await createPlaylist(trimmed);
+    const created = await createPlaylist(trimmed, newPlaylistDesc.trim());
     setNewPlaylistTitle('');
+    setNewPlaylistDesc('');
     setIsCreatingPlaylist(false);
+    navigation.navigate('PlaylistDetail', { playlistId: created.id });
   };
 
   const handleDeletePlaylist = (playlistId: string, name: string) => {
@@ -230,12 +235,20 @@ export const LibraryScreen: React.FC = () => {
                   onChangeText={setNewPlaylistTitle}
                   autoFocus
                 />
+                <TextInput
+                  style={[styles.createInput, { marginTop: Spacing.xs }]}
+                  placeholder="Description (optional)..."
+                  placeholderTextColor={Colors.textTertiary}
+                  value={newPlaylistDesc}
+                  onChangeText={setNewPlaylistDesc}
+                />
                 <View style={styles.createActions}>
                   <TouchableOpacity
                     style={styles.cancelBtn}
                     onPress={() => {
                       setIsCreatingPlaylist(false);
                       setNewPlaylistTitle('');
+                      setNewPlaylistDesc('');
                     }}
                   >
                     <Text style={styles.cancelBtnText}>Cancel</Text>
@@ -264,6 +277,7 @@ export const LibraryScreen: React.FC = () => {
                     key={pl.id}
                     style={styles.playlistCard}
                     onPress={() => navigation.navigate('PlaylistDetail', { playlistId: pl.id })}
+                    onLongPress={() => handleDeletePlaylist(pl.id, pl.name)}
                     activeOpacity={0.7}
                   >
                     <View style={styles.playlistCardHeader}>
@@ -278,17 +292,22 @@ export const LibraryScreen: React.FC = () => {
                         </View>
                       )}
                       <TouchableOpacity
-                        onPress={() => handleDeletePlaylist(pl.id, pl.name)}
+                        onPress={() => setMenuPlaylist(pl)}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityLabel={`More options for ${pl.name}`}
                       >
-                        <Text style={styles.deletePlaylistText}>✕</Text>
+                        <Text style={styles.deletePlaylistText}>⋮</Text>
                       </TouchableOpacity>
                     </View>
                     <Text style={styles.playlistCardName} numberOfLines={1}>
                       {pl.name}
                     </Text>
-                    <Text style={styles.playlistCardCount}>
+                    <Text style={styles.playlistCardDesc} numberOfLines={1}>
+                      {pl.description ? pl.description : 'Personal playlist'}
+                    </Text>
+                    <Text style={styles.playlistCardCount} numberOfLines={1}>
                       {pl.tracks?.length || pl.trackIds?.length || 0} song{(pl.tracks?.length || pl.trackIds?.length || 0) === 1 ? '' : 's'}
+                      {pl.createdAt ? ` • ${new Date(pl.createdAt).toLocaleDateString()}` : ''}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -460,6 +479,13 @@ export const LibraryScreen: React.FC = () => {
 
         <View style={{ height: bottomOffset }} />
       </ScrollView>
+
+      <PlaylistOptionsMenuModal
+        visible={Boolean(menuPlaylist)}
+        playlist={menuPlaylist}
+        onClose={() => setMenuPlaylist(null)}
+        onRequireAuth={() => navigation.navigate('Login')}
+      />
     </SafeAreaView>
   );
 };
@@ -720,6 +746,11 @@ const styles = StyleSheet.create({
     ...Typography.bodyMedium,
     fontWeight: '600',
     color: Colors.textPrimary
+  },
+  playlistCardDesc: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    marginTop: 2
   },
   playlistCardCount: {
     ...Typography.caption,

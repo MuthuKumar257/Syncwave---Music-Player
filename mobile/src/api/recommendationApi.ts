@@ -232,7 +232,12 @@ export const recommendationApi = {
   },
 
   recordListeningStat: async (
-    stat: Partial<SongListeningStat> & { songId: string; songName: string }
+    stat: Partial<SongListeningStat> & {
+      songId: string;
+      songName: string;
+      completed?: boolean;
+      completedCount?: number;
+    }
   ): Promise<SongListeningStat> => {
     const res = await apiClient.post<{ success: boolean; stat: SongListeningStat }>('/api/recommendations/listening-stat', stat);
     return res.data.stat;

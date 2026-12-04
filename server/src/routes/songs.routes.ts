@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { syncStore, SongMetadata } from '../db/store';
 import { requireAuth, optionalAuth, AuthenticatedRequest } from '../middleware/auth';
 import { RecommendationEngineService } from '../services/recommendation/recommendationEngine.service';
+import { SupabaseLibraryService } from '../services/library/supabaseLibrary.service';
 import {
   normalizeLanguageList,
   isSongLanguageEligible
@@ -83,10 +84,11 @@ function getAllMasterSongs(): SongMetadata[] {
  * GET /api/songs
  * Reliable base song feed with normalized language filtering, search, pagination, and safe diagnostics.
  */
-router.get('/', optionalAuth, (req: Request, res: Response): void => {
+router.get('/', optionalAuth, async (req: Request, res: Response): Promise<void> => {
   const userId = (req as AuthenticatedRequest).userId;
   const safeUserId = userId ? `${userId.slice(0, 8)}...` : 'guest_user';
-  const allSongs = getAllMasterSongs();
+  const removedForUser = userId ? await SupabaseLibraryService.getRemovedSongIds(userId) : new Set<string>();
+  const allSongs = getAllMasterSongs().filter((s) => !removedForUser.has(s.id));
 
   // Determine language filter
   const langQuery = (req.query.language as string) || (req.query.languages as string) || (req.headers['x-user-languages'] as string) || '';
@@ -172,10 +174,11 @@ router.get('/', optionalAuth, (req: Request, res: Response): void => {
  * - Popular Songs
  * - All Available Catalogue Songs
  */
-const handleHomeBaseFeed = (req: Request, res: Response): void => {
+const handleHomeBaseFeed = async (req: Request, res: Response): Promise<void> => {
   const userId = (req as AuthenticatedRequest).userId;
   const safeUserId = userId ? `${userId.slice(0, 8)}...` : 'guest_user';
-  const allSongs = getAllMasterSongs();
+  const removedForUser = userId ? await SupabaseLibraryService.getRemovedSongIds(userId) : new Set<string>();
+  const allSongs = getAllMasterSongs().filter((s) => !removedForUser.has(s.id));
 
   // Language resolution
   const langQuery = (req.query.language as string) || (req.query.languages as string) || (req.headers['x-user-languages'] as string) || '';
@@ -272,7 +275,7 @@ const handleHomeBaseFeed = (req: Request, res: Response): void => {
 router.get('/home-base', optionalAuth, handleHomeBaseFeed);
 router.get('/base-feed', optionalAuth, handleHomeBaseFeed);
 
-router.post('/', requireAuth, (req: Request, res: Response): void => {
+router.post('/', requireAuth, async (req: Request, res: Response): Promise<void> => {
   const result = songSchema.safeParse(req.body);
   if (!result.success) {
     res.status(400).json({ success: false, errors: result.error.errors });
@@ -294,7 +297,86 @@ router.post('/', requireAuth, (req: Request, res: Response): void => {
   };
 
   const saved = syncStore.saveSong(songData);
+  const userId = (req as AuthenticatedRequest).userId!;
+  await SupabaseLibraryService.restoreSongToUserLibrary(userId, saved.id).catch(() => {});
   res.status(201).json({ success: true, data: saved });
+});
+
+/**
+ * GET /api/songs/library/removed
+ * Return song IDs removed from the authenticated user's personal library
+ */
+router.get('/library/removed', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const removedSet = await SupabaseLibraryService.getRemovedSongIds(req.userId!);
+    res.json({ success: true, data: Array.from(removedSet) });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: err?.message || 'Failed to load removed library songs'
+    });
+  }
+});
+
+/**
+ * DELETE /api/songs/library/:id
+ * Remove a song ONLY from the authenticated user's personal library.
+ * Preserves global song record, playlists, favorites, and listening stats.
+ */
+router.delete('/library/:id', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const userId = req.userId!;
+  const songId = (req.params.id || '').trim();
+  if (!songId) {
+    res.status(400).json({ success: false, message: 'Invalid song ID' });
+    return;
+  }
+
+  try {
+    const result = await SupabaseLibraryService.removeSongFromUserLibrary(userId, songId);
+    RecommendationEngineService.invalidateUserCache(userId);
+    res.json({
+      success: true,
+      message: 'Song removed from your library',
+      id: songId,
+      removedFromLibrary: true,
+      totalRemovedCount: result.totalRemovedCount
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: err?.message || 'Failed to remove song from library'
+    });
+  }
+});
+
+/**
+ * POST /api/songs/library/remove
+ * Alias for removing a song from the authenticated user's library
+ */
+router.post('/library/remove', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const userId = req.userId!;
+  const songId = typeof req.body?.songId === 'string' ? req.body.songId.trim() : '';
+  if (!songId) {
+    res.status(400).json({ success: false, message: 'songId is required' });
+    return;
+  }
+
+  try {
+    const result = await SupabaseLibraryService.removeSongFromUserLibrary(userId, songId);
+    RecommendationEngineService.invalidateUserCache(userId);
+    res.json({
+      success: true,
+      message: 'Song removed from your library',
+      id: songId,
+      removedFromLibrary: true,
+      totalRemovedCount: result.totalRemovedCount
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: err?.message || 'Failed to remove song from library'
+    });
+  }
 });
 
 router.get('/:id', (req: Request, res: Response): void => {

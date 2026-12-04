@@ -2,6 +2,7 @@ import {
   syncStore,
   UserMusicPreference,
   ListeningEventRecord,
+  PlayHistoryRecord,
   RecommendationFeedbackRecord,
   DailyMixRecord,
   SongListeningStat,
@@ -399,6 +400,11 @@ export interface PersonalizedFeedResponse {
   newReleases: UnifiedTrack[];
   discoverSomethingNew: UnifiedTrack[];
   yourMoodMix: MoodPlaylistCard[];
+  yourListeningMood?: {
+    mood: string;
+    reason: string;
+    tracks: UnifiedTrack[];
+  };
   mostPlayedArtists: ArtistRecommendationCard[];
   songsYouMayLike: UnifiedTrack[];
 
@@ -592,6 +598,353 @@ function inferTrackGenre(title: string, mood: string): string {
   return 'Soundtrack';
 }
 
+interface AggregatedUserBehaviorProfile {
+  effectiveStats: SongListeningStat[];
+  statMap: Map<string, SongListeningStat>;
+  favoriteIds: Set<string>;
+  directorWeights: Map<string, number>;
+  singerWeights: Map<string, number>;
+  albumWeights: Map<string, number>;
+  genreWeights: Map<string, number>;
+  moodWeights: Map<string, number>;
+  dominantMood: string;
+  dominantMoodReason: string;
+  heavilySkippedIds: Set<string>;
+  recentSongIds: Set<string>;
+  playedArtists: Set<string>;
+  continueCandidates: Array<{ songId: string; lastPlayedAtMs: number; durationMs: number }>;
+  likedAndPlayedSeeds: UnifiedTrack[];
+  topPlayedArtists: Array<{ name: string; weight: number }>;
+}
+
+/**
+ * Aggregates real listening signals from in-memory SongListeningStat, Supabase play_history,
+ * listening_events, and user favorites into normalized preference/behavior maps.
+ */
+function buildAggregatedUserBehavior(params: {
+  userSongStats: SongListeningStat[];
+  playHistory: PlayHistoryRecord[];
+  listeningEvents: ListeningEventRecord[];
+  favoriteIds: string[];
+  preferredMoods: string[];
+  catalog: UnifiedTrack[];
+  timeOfDay: 'MORNING' | 'AFTERNOON' | 'EVENING' | 'NIGHT';
+}): AggregatedUserBehaviorProfile {
+  const {
+    userSongStats,
+    playHistory,
+    listeningEvents,
+    favoriteIds,
+    preferredMoods,
+    catalog,
+    timeOfDay
+  } = params;
+
+  const catalogById = new Map<string, UnifiedTrack>();
+  const catalogByTitle = new Map<string, UnifiedTrack>();
+  for (const t of catalog) {
+    catalogById.set(t.id, t);
+    if (t.title) catalogByTitle.set(t.title.trim().toLowerCase(), t);
+  }
+  const resolveTrack = (songId: string, title?: string): UnifiedTrack | undefined =>
+    catalogById.get(songId) || (title ? catalogByTitle.get(title.trim().toLowerCase()) : undefined);
+
+  const favSet = new Set<string>(favoriteIds.filter(Boolean));
+  const statMap = new Map<string, SongListeningStat>();
+
+  for (const s of userSongStats) {
+    statMap.set(s.songId, {
+      ...s,
+      singers: [...(s.singers || [])],
+      isFavorite: s.isFavorite || favSet.has(s.songId)
+    });
+    if (s.isFavorite) favSet.add(s.songId);
+  }
+
+  // Hydrate missing stats (e.g., after server restart) from Supabase play_history & listening_events
+  const ensureStat = (
+    songId: string,
+    fallback: { title?: string; artist?: string; director?: string; language?: string; genre?: string; playedAt?: string }
+  ): SongListeningStat => {
+    const existing = statMap.get(songId);
+    if (existing) return existing;
+    const cat = resolveTrack(songId, fallback.title);
+    const created: SongListeningStat = {
+      songId,
+      songName: cat?.title || fallback.title || songId,
+      movieOrAlbum: cat?.movieName || cat?.album || '',
+      musicDirector: cat?.composer || fallback.director || '',
+      singers: cat?.artist ? [cat.artist] : fallback.artist ? [fallback.artist] : [],
+      language: cat?.language || fallback.language || '',
+      genre: cat?.genre || fallback.genre || '',
+      playCount: 0,
+      replayCount: 0,
+      totalListeningDurationMs: 0,
+      averageListeningDurationMs: 0,
+      completionPercentage: 0,
+      completedCount: 0,
+      skipCount: 0,
+      lastPlayedAt: fallback.playedAt || new Date(0).toISOString(),
+      isFavorite: favSet.has(songId)
+    };
+    statMap.set(songId, created);
+    return created;
+  };
+
+  // Track songs seen in memory stats so we only hydrate from playHistory/listeningEvents when absent
+  const memoryStatIds = new Set(userSongStats.map((s) => s.songId));
+  const unfinishedFromHistory = new Map<string, { lastPlayedAtMs: number; durationMs: number }>();
+  const completedFromHistory = new Set<string>();
+  const recentSongIds = new Set<string>();
+
+  for (const ph of playHistory) {
+    recentSongIds.add(ph.songId);
+    const tsMs = new Date(ph.playedAt).getTime() || 0;
+    if (ph.completed) {
+      completedFromHistory.add(ph.songId);
+    } else if (ph.durationListenedMs >= 15000 && !completedFromHistory.has(ph.songId)) {
+      const prev = unfinishedFromHistory.get(ph.songId);
+      if (!prev || tsMs > prev.lastPlayedAtMs) {
+        unfinishedFromHistory.set(ph.songId, { lastPlayedAtMs: tsMs, durationMs: ph.durationListenedMs });
+      }
+    }
+
+    if (!memoryStatIds.has(ph.songId)) {
+      const st = ensureStat(ph.songId, {
+        title: ph.songTitle,
+        artist: ph.artistName,
+        playedAt: ph.playedAt
+      });
+      st.playCount += 1;
+      st.totalListeningDurationMs += Math.max(0, ph.durationListenedMs || 0);
+      if (ph.completed) st.completedCount += 1;
+      if (tsMs > (new Date(st.lastPlayedAt).getTime() || 0)) {
+        st.lastPlayedAt = ph.playedAt;
+      }
+      st.averageListeningDurationMs = Math.round(st.totalListeningDurationMs / Math.max(1, st.playCount));
+      st.completionPercentage = Math.round((st.completedCount / Math.max(1, st.playCount)) * 100);
+    }
+  }
+
+  for (const ev of listeningEvents) {
+    if (ev.eventType === 'LIKE') {
+      favSet.add(ev.songId);
+      const existing = statMap.get(ev.songId);
+      if (existing) existing.isFavorite = true;
+    }
+    if (!memoryStatIds.has(ev.songId)) {
+      const st = ensureStat(ev.songId, {
+        title: ev.songTitle,
+        artist: ev.artistName,
+        director: ev.musicDirector,
+        language: ev.language,
+        genre: ev.genre,
+        playedAt: ev.timestamp
+      });
+      const tsMs = new Date(ev.timestamp).getTime() || 0;
+      if (tsMs > (new Date(st.lastPlayedAt).getTime() || 0)) {
+        st.lastPlayedAt = ev.timestamp;
+      }
+      if (ev.eventType === 'REPLAY') {
+        st.replayCount += 1;
+      } else if (ev.eventType === 'COMPLETE') {
+        st.completedCount += 1;
+      } else if (ev.eventType === 'SKIP') {
+        st.skipCount += 1;
+      } else if (ev.eventType === 'PLAY' && st.playCount === 0) {
+        st.playCount += 1;
+      }
+      if (ev.durationPlayedSec > 0 && st.totalListeningDurationMs === 0) {
+        st.totalListeningDurationMs += ev.durationPlayedSec * 1000;
+      }
+    }
+  }
+
+  const effectiveStats = Array.from(statMap.values()).sort(
+    (a, b) => new Date(b.lastPlayedAt).getTime() - new Date(a.lastPlayedAt).getTime()
+  );
+
+  for (const s of effectiveStats.slice(0, 12)) {
+    recentSongIds.add(s.songId);
+  }
+
+  const directorWeights = new Map<string, number>();
+  const singerWeights = new Map<string, number>();
+  const albumWeights = new Map<string, number>();
+  const genreWeights = new Map<string, number>();
+  const moodWeights = new Map<string, number>();
+  const playedArtists = new Set<string>();
+  const heavilySkippedIds = new Set<string>();
+
+  const bump = (map: Map<string, number>, rawKey: string | undefined, delta: number) => {
+    const key = rawKey?.trim();
+    if (!key || !Number.isFinite(delta) || delta === 0) return;
+    map.set(key, Math.max(0, (map.get(key) || 0) + delta));
+  };
+
+  for (let idx = 0; idx < effectiveStats.length; idx++) {
+    const s = effectiveStats[idx];
+    const cat = resolveTrack(s.songId, s.songName);
+    const completionRatio = s.playCount > 0 ? Math.min(1, s.completedCount / s.playCount) : s.completedCount > 0 ? 1 : 0;
+    const isShortAccidentalPlay =
+      s.completedCount === 0 &&
+      s.replayCount === 0 &&
+      !s.isFavorite &&
+      s.totalListeningDurationMs > 0 &&
+      s.totalListeningDurationMs < 15000 &&
+      s.playCount <= 1;
+
+    const isHeavySkip =
+      !s.isFavorite &&
+      s.skipCount >= 2 &&
+      s.completedCount === 0 &&
+      s.replayCount === 0;
+
+    if (isHeavySkip) {
+      heavilySkippedIds.add(s.songId);
+    }
+
+    // Completed & replayed listens weigh much more than accidental short plays or skips
+    const engagementSignal = isHeavySkip
+      ? -1.5
+      : isShortAccidentalPlay
+        ? 0.25
+        : s.playCount * 1.0 +
+          s.completedCount * 2.5 +
+          s.replayCount * 3.0 +
+          completionRatio * 2.0 +
+          (s.isFavorite ? 3.5 : 0);
+
+    const recencyMultiplier = idx < 10 ? 1.35 : 1.0;
+    const signal = engagementSignal * recencyMultiplier;
+
+    const director = (cat?.composer || s.musicDirector || '').trim();
+    const singers = cat?.artist
+      ? cat.artist.split(',').map((p) => p.trim()).filter(Boolean)
+      : (s.singers || []).filter(Boolean);
+    const album = (cat?.movieName || cat?.album || s.movieOrAlbum || '').trim();
+    const genre = (cat?.genre || s.genre || '').trim();
+    const mood = (cat?.mood || inferTrackMood(cat?.title || s.songName)).trim();
+
+    if (director) {
+      if (!isShortAccidentalPlay && !isHeavySkip) playedArtists.add(normalizeArtistToken(director));
+      bump(directorWeights, director, signal);
+    }
+    for (const sg of singers) {
+      if (!isShortAccidentalPlay && !isHeavySkip) playedArtists.add(normalizeArtistToken(sg));
+      bump(singerWeights, sg, signal);
+    }
+    if (album) bump(albumWeights, album, signal);
+    if (genre) bump(genreWeights, genre, signal);
+    if (mood) bump(moodWeights, mood, signal);
+  }
+
+  // Factor favorites directly into album/artist/mood/genre affinities even if not yet played in stats
+  for (const favId of favSet) {
+    const cat = resolveTrack(favId);
+    if (!cat) continue;
+    bump(directorWeights, cat.composer, 3.5);
+    if (cat.artist) {
+      for (const p of cat.artist.split(',').map((x) => x.trim()).filter(Boolean)) {
+        bump(singerWeights, p, 3.5);
+      }
+    }
+    bump(albumWeights, cat.movieName || cat.album, 3.0);
+    bump(genreWeights, cat.genre, 2.5);
+    bump(moodWeights, cat.mood || inferTrackMood(cat.title), 3.0);
+  }
+
+  // Factor explicit mood preferences lightly so onboarding moods guide cold-start
+  for (const pm of preferredMoods) {
+    bump(moodWeights, pm, 1.5);
+  }
+
+  // Continue listening: started (>=15s), not completed, not skipped
+  const continueMap = new Map<string, { songId: string; lastPlayedAtMs: number; durationMs: number }>();
+  for (const s of effectiveStats) {
+    if (s.totalListeningDurationMs >= 15000 && s.completedCount === 0 && s.skipCount === 0 && !completedFromHistory.has(s.songId)) {
+      continueMap.set(s.songId, {
+        songId: s.songId,
+        lastPlayedAtMs: new Date(s.lastPlayedAt).getTime() || 0,
+        durationMs: s.totalListeningDurationMs
+      });
+    }
+  }
+  for (const [songId, info] of unfinishedFromHistory.entries()) {
+    const st = statMap.get(songId);
+    if (st && (st.completedCount > 0 || st.skipCount > 0)) continue;
+    if (!continueMap.has(songId)) {
+      continueMap.set(songId, { songId, ...info });
+    }
+  }
+  const continueCandidates = Array.from(continueMap.values()).sort((a, b) => b.lastPlayedAtMs - a.lastPlayedAtMs);
+
+  // Dominant listening mood
+  const fallbackMood =
+    timeOfDay === 'MORNING'
+      ? 'Motivation'
+      : timeOfDay === 'AFTERNOON'
+        ? 'Happy'
+        : timeOfDay === 'EVENING'
+          ? 'Travel'
+          : 'Relaxing';
+  const sortedMoods = Array.from(moodWeights.entries()).sort((a, b) => b[1] - a[1]);
+  const dominantMood = sortedMoods[0]?.[0] || preferredMoods[0] || fallbackMood;
+  const dominantMoodReason =
+    sortedMoods.length > 0
+      ? `Matches your recent ${dominantMood.toLowerCase()} listening sessions`
+      : `Tailored to your ${timeOfDay.toLowerCase()} vibe`;
+
+  // Top played artists merged across directors & singers
+  const artistScoreMap = new Map<string, { name: string; weight: number }>();
+  for (const [name, w] of directorWeights.entries()) {
+    const key = normalizeArtistToken(name);
+    if (!key || w <= 0) continue;
+    const prev = artistScoreMap.get(key);
+    artistScoreMap.set(key, { name, weight: (prev?.weight || 0) + w });
+  }
+  for (const [name, w] of singerWeights.entries()) {
+    const key = normalizeArtistToken(name);
+    if (!key || w <= 0) continue;
+    const prev = artistScoreMap.get(key);
+    artistScoreMap.set(key, { name: prev?.name || name, weight: (prev?.weight || 0) + w });
+  }
+  const topPlayedArtists = Array.from(artistScoreMap.values()).sort((a, b) => b.weight - a.weight);
+
+  // Seed tracks from recent likes & completed/played songs
+  const seedTrackMap = new Map<string, UnifiedTrack>();
+  for (const favId of favSet) {
+    const cat = resolveTrack(favId);
+    if (cat && !heavilySkippedIds.has(cat.id)) seedTrackMap.set(cat.id, cat);
+  }
+  for (const s of effectiveStats) {
+    if (heavilySkippedIds.has(s.songId)) continue;
+    if (s.completedCount > 0 || s.replayCount > 0 || s.playCount >= 1) {
+      const cat = resolveTrack(s.songId, s.songName);
+      if (cat) seedTrackMap.set(cat.id, cat);
+    }
+  }
+
+  return {
+    effectiveStats,
+    statMap,
+    favoriteIds: favSet,
+    directorWeights,
+    singerWeights,
+    albumWeights,
+    genreWeights,
+    moodWeights,
+    dominantMood,
+    dominantMoodReason,
+    heavilySkippedIds,
+    recentSongIds,
+    playedArtists,
+    continueCandidates,
+    likedAndPlayedSeeds: Array.from(seedTrackMap.values()),
+    topPlayedArtists
+  };
+}
+
 export class RecommendationEngineService {
   /**
    * Builds the comprehensive master catalog of candidate tracks from known soundtracks and seed database
@@ -734,8 +1087,9 @@ export class RecommendationEngineService {
     const seed = context?.refreshSeed || '';
     const isGuest = userId === 'guest_default_user';
 
-    // Collect signals from user feedback: HIDE, DISLIKE, NOT_INTERESTED, LIKE, MORE_LIKE_THIS, LESS_LIKE_THIS
-    const hiddenSet = new Set<string>();
+    // Collect signals from user feedback & user library removals (user-isolated)
+    const userRemovedLibrarySet = !isGuest ? syncStore.getUserRemovedLibrarySongs(userId) : new Set<string>();
+    const hiddenSet = new Set<string>(userRemovedLibrarySet);
     const hiddenArtists = new Set<string>();
     const likedSet = new Set<string>();
     const moreLikeThisSet = new Set<string>();
@@ -865,10 +1219,30 @@ export class RecommendationEngineService {
     const masterCatalog = this.getMasterCatalog();
 
     // Ingest actual user song listening stats and play history (Supabase-backed)
-    const userSongStats = syncStore.getUserSongStats(userId);
+    const rawUserSongStats = syncStore.getUserSongStats(userId);
     const { history: playHistory } = preferences.historyEnabled
       ? await SupabaseHistoryService.getUserPlayHistory(userId, 50)
       : { history: [] };
+    let cloudFavoriteIds: string[] = [];
+    if (!isGuest) {
+      try {
+        const { SupabaseFavoritesService } = await import('../favorites/supabaseFavorites.service');
+        cloudFavoriteIds = await SupabaseFavoritesService.getUserFavoriteIds(userId);
+      } catch {}
+    }
+    const mergedFavoriteIds = Array.from(
+      new Set([...(syncStore.getUserFavorites(userId) || []), ...cloudFavoriteIds])
+    );
+    const behaviorProfile = buildAggregatedUserBehavior({
+      userSongStats: rawUserSongStats,
+      playHistory,
+      listeningEvents,
+      favoriteIds: mergedFavoriteIds,
+      preferredMoods: preferences.preferredMoods || [],
+      catalog: masterCatalog,
+      timeOfDay
+    });
+    const userSongStats = behaviorProfile.effectiveStats;
 
     // Dynamic preference inference maps
     const directorWeights = new Map<string, number>();
@@ -1038,45 +1412,75 @@ export class RecommendationEngineService {
       const wGm = weights.genreAndMood ?? 0.15;
       applicableWeight += wGm;
       let gmScore = 0.4;
-      if (prefGenres.length > 0 || prefMoods.length > 0) {
+      const trackMood = track.mood || inferTrackMood(track.title);
+      const trackGenre = track.genre || inferTrackGenre(track.title, trackMood);
+      const inferredGenreWeight = behaviorProfile.genreWeights.get(trackGenre) || 0;
+      const inferredMoodWeight = behaviorProfile.moodWeights.get(trackMood) || 0;
+      if (prefGenres.length > 0 || prefMoods.length > 0 || inferredGenreWeight > 0 || inferredMoodWeight > 0) {
         let matchScore = 0;
-        if (track.genre && prefGenres.some((g) => eq(g, track.genre))) {
-          matchScore += 0.6;
+        if (trackGenre && prefGenres.some((g) => eq(g, trackGenre))) {
+          matchScore += 0.55;
+        } else if (inferredGenreWeight > 0) {
+          matchScore += Math.min(0.45, inferredGenreWeight * 0.08);
         }
-        if (track.mood && prefMoods.some((m: string) => eq(m, track.mood))) {
-          matchScore += 0.4;
+        if (trackMood && prefMoods.some((m: string) => eq(m, trackMood))) {
+          matchScore += 0.45;
+        } else if (inferredMoodWeight > 0) {
+          matchScore += Math.min(0.45, inferredMoodWeight * 0.08);
         }
-        gmScore = Math.min(1.0, matchScore);
+        gmScore = Math.min(1.0, Math.max(0.25, matchScore));
       }
       totalWeightedScore += wGm * gmScore;
 
-      // 4. Listening Behaviour and History: 25%
+      // 4. Listening Behaviour and History: 25% (completion rate, replays, albums, skips)
       const wHist = weights.listeningBehavior ?? weights.listeningHistory ?? 0.25;
       applicableWeight += wHist;
-      const stat = songStatMap.get(track.id);
+      const stat = behaviorProfile.statMap.get(track.id) || songStatMap.get(track.id);
+      const trackAlbum = (track.movieName || track.album || '').trim();
+      const albumAffinity = trackAlbum ? behaviorProfile.albumWeights.get(trackAlbum) || 0 : 0;
       let histScore = 0.4;
       if (stat) {
+        const completionRatio =
+          stat.playCount > 0 ? Math.min(1, stat.completedCount / stat.playCount) : stat.completedCount > 0 ? 1 : 0;
+        const isShortAccidental =
+          stat.completedCount === 0 &&
+          stat.replayCount === 0 &&
+          !stat.isFavorite &&
+          stat.totalListeningDurationMs > 0 &&
+          stat.totalListeningDurationMs < 15000 &&
+          stat.playCount <= 1;
+
         if (stat.replayCount > 0) {
           histScore = 1.0;
           if (!reason) reason = `Frequently replayed by you`;
+        } else if (stat.completedCount > 0) {
+          histScore = Math.min(1.0, 0.55 + completionRatio * 0.35 + Math.min(0.1, stat.playCount * 0.04));
+          if (!reason) reason = `Completed favourite in your history`;
+        } else if (isShortAccidental) {
+          histScore = 0.32;
         } else if (stat.playCount > 0) {
-          histScore = Math.min(1.0, 0.4 + stat.playCount * 0.2);
+          histScore = Math.min(0.85, 0.42 + stat.playCount * 0.14);
           if (!reason) reason = `Based on your listening history`;
         }
         if (stat.isFavorite) {
           histScore = Math.min(1.0, histScore + 0.3);
         }
         if (stat.skipCount === 2) {
-          histScore = Math.max(0, histScore - 0.2);
+          histScore = Math.max(0, histScore - 0.25);
         } else if (stat.skipCount >= 3) {
-          histScore = Math.max(0, histScore - 0.7);
+          histScore = Math.max(0, histScore - 0.75);
         }
       } else if (hasHistory) {
         const artistHistory = (playHistory || []).find((h) => eq(h.artistName, track.artist));
         if (artistHistory) {
-          histScore = 0.7;
+          histScore = 0.72;
           if (!reason) reason = `Based on your recent listening`;
+        } else if (albumAffinity > 0) {
+          histScore = Math.min(0.88, 0.55 + albumAffinity * 0.06);
+          if (!reason && trackAlbum) reason = `From ${trackAlbum}, an album you enjoy`;
         }
+      } else if (albumAffinity > 0) {
+        histScore = Math.min(0.82, 0.5 + albumAffinity * 0.05);
       }
       totalWeightedScore += wHist * histScore;
 
@@ -1178,11 +1582,11 @@ export class RecommendationEngineService {
     // 2. Continue Listening (uncompleted tracks or session resumes) - strictly empty if no listening session or guest
     let continueListening: UnifiedTrack[] = [];
     if (!isGuest) {
-      const continueCandidates = userSongStats.filter(
-        (s) => s.totalListeningDurationMs > 20000 && s.skipCount === 0
-      );
-      for (const cand of continueCandidates) {
-        const found = availableTracks.find((t) => t.id === cand.songId || eq(t.title, cand.songName));
+      for (const cand of behaviorProfile.continueCandidates) {
+        const st = behaviorProfile.statMap.get(cand.songId);
+        const found = availableTracks.find(
+          (t) => t.id === cand.songId || (st?.songName ? eq(t.title, st.songName) : false)
+        );
         if (found && !continueListening.some((c) => c.id === found.id)) {
           continueListening.push(found);
         }
@@ -1237,23 +1641,45 @@ export class RecommendationEngineService {
     let topDirectorOrSinger = '';
     let basedOnListeningHistoryTracks: UnifiedTrack[] = [];
     if (hasHistory) {
-      let maxWeight = -Infinity;
-      for (const [dir, w] of directorWeights.entries()) {
-        if (w > maxWeight && availableTracks.some((t) => artistMatches(t.composer, dir) || artistMatches(t.artist, dir))) {
-          maxWeight = w;
-          const matched = ARTISTS_CATALOG.find((a) => normalizeArtistToken(a.name) === normalizeArtistToken(dir));
-          topDirectorOrSinger = matched ? matched.name : dir;
+      topDirectorOrSinger = behaviorProfile.topPlayedArtists[0]?.name || '';
+      if (!topDirectorOrSinger) {
+        let maxWeight = -Infinity;
+        for (const [dir, w] of directorWeights.entries()) {
+          if (w > maxWeight && availableTracks.some((t) => artistMatches(t.composer, dir) || artistMatches(t.artist, dir))) {
+            maxWeight = w;
+            const matched = ARTISTS_CATALOG.find((a) => normalizeArtistToken(a.name) === normalizeArtistToken(dir));
+            topDirectorOrSinger = matched ? matched.name : dir;
+          }
         }
       }
       if (!topDirectorOrSinger && userSongStats.length > 0) {
         topDirectorOrSinger = userSongStats[0].musicDirector || userSongStats[0].singers?.[0] || '';
       }
-      if (topDirectorOrSinger) {
-        const matchingHistTracks = availableTracks.filter(
-          (t) => artistMatches(t.artist, topDirectorOrSinger) || artistMatches(t.composer, topDirectorOrSinger)
-        );
-        basedOnListeningHistoryTracks = matchingHistTracks.slice(0, 12);
+
+      const topArtistsList = behaviorProfile.topPlayedArtists.slice(0, 3).map((a) => a.name);
+      if (topDirectorOrSinger && !topArtistsList.some((a) => artistMatches(a, topDirectorOrSinger))) {
+        topArtistsList.unshift(topDirectorOrSinger);
       }
+      const topAlbums = Array.from(behaviorProfile.albumWeights.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([alb]) => alb);
+
+      const candidates = scoredTracks
+        .map((s) => s.track)
+        .filter((t) => {
+          if (behaviorProfile.heavilySkippedIds.has(t.id)) return false;
+          const matchesTopArtist = topArtistsList.some(
+            (name) => artistMatches(t.artist, name) || artistMatches(t.composer, name)
+          );
+          const album = (t.movieName || t.album || '').trim();
+          const matchesTopAlbum = Boolean(album && topAlbums.some((a) => eq(a, album)));
+          return matchesTopArtist || matchesTopAlbum;
+        });
+
+      const nonFeatured = candidates.filter((t) => !featuredIds.has(t.id));
+      const pool = nonFeatured.length >= 4 ? nonFeatured : candidates;
+      basedOnListeningHistoryTracks = spreadArtistsAndAlbums(deduplicateTracks(pool)).slice(0, 12);
     }
 
     // 5. Favourite Music Directors (User preferences + dynamic history + language catalog)
@@ -1426,11 +1852,15 @@ export class RecommendationEngineService {
       })
       .filter((c): c is ArtistRecommendationCard => c !== null);
 
-    // Mood-Based Playlists (All 12 Required Moods)
-    const moodPlaylists: MoodPlaylistCard[] = ALL_12_MOOD_SPECS.map((spec) => {
+    // Mood-Based Playlists (All 12 Required Moods, ordered with dominant listening mood first)
+    const unsortedMoodPlaylists: MoodPlaylistCard[] = ALL_12_MOOD_SPECS.map((spec) => {
       const matched = scoredTracks
         .filter(({ track }) =>
-          spec.preferredTitles.some((pt) => eq(pt, track.title)) || spec.keywords.test(track.title)
+          !behaviorProfile.heavilySkippedIds.has(track.id) &&
+          Boolean(track.videoId || track.fullAudioUrl || track.previewUrl) &&
+          (spec.preferredTitles.some((pt) => eq(pt, track.title)) ||
+            spec.keywords.test(track.title) ||
+            eq(track.mood, spec.mood))
         )
         .map(({ track }) => track);
 
@@ -1448,7 +1878,7 @@ export class RecommendationEngineService {
       if (orderedMoodTracks.length < 8) {
         const backfill = scoredTracks
           .map((s) => s.track)
-          .filter((t) => !seen.has(t.id));
+          .filter((t) => !seen.has(t.id) && Boolean(t.videoId || t.fullAudioUrl || t.previewUrl));
         for (const t of backfill) {
           seen.add(t.id);
           orderedMoodTracks.push(t);
@@ -1468,8 +1898,18 @@ export class RecommendationEngineService {
       };
     });
 
+    const moodPlaylists = unsortedMoodPlaylists;
+    const personalizedMoodOrder = unsortedMoodPlaylists.slice().sort((a, b) => {
+      const aDom = eq(a.mood, behaviorProfile.dominantMood) ? 1000 : 0;
+      const bDom = eq(b.mood, behaviorProfile.dominantMood) ? 1000 : 0;
+      const wA = aDom + (behaviorProfile.moodWeights.get(a.mood) || 0);
+      const wB = bDom + (behaviorProfile.moodWeights.get(b.mood) || 0);
+      return wB - wA;
+    });
+
     // Similar Songs (based on listening history, recently played movies, composers & liked/playlist songs)
-    const seedReferenceTracks = [
+    const seedReferenceTracks = deduplicateTracks([
+      ...behaviorProfile.likedAndPlayedSeeds.slice(0, 6),
       ...recentlyPlayed.slice(0, 4),
       ...availableTracks.filter((t) => likedSet.has(t.id) || playlistSongIds.has(t.id)).slice(0, 4),
       ...(recentlyPlayed.length === 0 && !likedSet.size && !playlistSongIds.size && (preferences.favouriteArtists?.length || preferences.favouriteComposers?.length)
@@ -1478,31 +1918,43 @@ export class RecommendationEngineService {
             (preferences.favouriteComposers || []).some((c) => artistMatches(t.composer, c))
           ).slice(0, 4)
         : [])
-    ];
+    ]);
 
     let similarSongs: UnifiedTrack[] = [];
     if (seedReferenceTracks.length > 0) {
-      const seedMovies = new Set(seedReferenceTracks.map((t) => t.movieName).filter(Boolean));
+      const seedMovies = new Set(seedReferenceTracks.map((t) => (t.movieName || t.album || '').trim()).filter(Boolean));
       const seedComposers = new Set(seedReferenceTracks.map((t) => normalizeArtistToken(t.composer || t.artist)).filter(Boolean));
-      const seedSingers = new Set(seedReferenceTracks.flatMap((t) => (t.singers || []).map((s) => normalizeArtistToken(s))));
+      const seedSingers = new Set(seedReferenceTracks.flatMap((t) => (t.singers || [t.artist]).map((s) => normalizeArtistToken(s)).filter(Boolean)));
+      const seedGenres = new Set(seedReferenceTracks.map((t) => (t.genre || '').trim().toLowerCase()).filter(Boolean));
+      const seedMoods = new Set(seedReferenceTracks.map((t) => (t.mood || inferTrackMood(t.title)).trim().toLowerCase()).filter(Boolean));
       const seedIds = new Set(seedReferenceTracks.map((t) => t.id));
 
-        similarSongs = deduplicateTracks(
+      similarSongs = spreadArtistsAndAlbums(
+        deduplicateTracks(
           availableTracks
+            .filter((t) => !behaviorProfile.heavilySkippedIds.has(t.id))
             .map((track) => {
               let sim = 0;
-              if (seedMovies.has(track.movieName)) sim += 35;
+              const album = (track.movieName || track.album || '').trim();
+              const tMood = (track.mood || inferTrackMood(track.title)).trim().toLowerCase();
+              const tGenre = (track.genre || '').trim().toLowerCase();
+              if (album && seedMovies.has(album)) sim += 30;
               if (seedComposers.has(normalizeArtistToken(track.composer || track.artist))) sim += 25;
-              if (track.singers?.some((s) => seedSingers.has(normalizeArtistToken(s)))) sim += 20;
-              if (track.language && activeLanguages.some((l) => eq(l, track.language))) sim += 15;
-              if (seed) sim += (deterministicSeedHash(`sim:${track.id}:${seed}`) % 7) - 3;
-              // Exclude/penalize recently played seeds so similar recommendations stay fresh
-              if (seedIds.has(track.id) || recentlyPlayedIds.has(track.id)) sim -= 30;
+              if (
+                seedSingers.has(normalizeArtistToken(track.artist)) ||
+                track.singers?.some((s) => seedSingers.has(normalizeArtistToken(s)))
+              ) sim += 20;
+              if (tGenre && seedGenres.has(tGenre)) sim += 14;
+              if (tMood && seedMoods.has(tMood)) sim += 14;
+              if (track.language && activeLanguages.some((l) => eq(l, track.language))) sim += 12;
+              if (seed) sim += (deterministicSeedHash(`sim:${track.id}:${seed}`) % 9) - 4;
+              if (seedIds.has(track.id) || recentlyPlayedIds.has(track.id)) sim -= 45;
               return { track, sim };
             })
             .sort((a, b) => b.sim - a.sim)
             .map((s) => s.track)
-        ).slice(0, 16);
+        )
+      ).slice(0, 16);
     }
 
     // Popular Songs (popular hits across selected artists & chartbusters)
@@ -1553,19 +2005,43 @@ export class RecommendationEngineService {
     const freshDiscoverCandidates = unplayedCandidates.filter(
       (t) => !featuredIds.has(t.id) && !featuredCanonicals.has(getCanonicalTrackKey(t))
     );
+    const unfamiliarDiscoverPool = (freshDiscoverCandidates.length > 0 ? freshDiscoverCandidates : unplayedCandidates).filter(
+      (t) =>
+        !behaviorProfile.heavilySkippedIds.has(t.id) &&
+        !recentlyPlayedIds.has(t.id) &&
+        !behaviorProfile.playedArtists.has(normalizeArtistToken(t.artist)) &&
+        !behaviorProfile.playedArtists.has(normalizeArtistToken(t.composer))
+    );
     const nonDirectorDiscoverPool = (freshDiscoverCandidates.length >= 4 ? freshDiscoverCandidates : unplayedCandidates).filter(
-      (t) => !targetDirectors.slice(0, 3).some((d) => artistMatches(t.composer, d))
+      (t) =>
+        !behaviorProfile.heavilySkippedIds.has(t.id) &&
+        !recentlyPlayedIds.has(t.id) &&
+        !targetDirectors.slice(0, 3).some((d) => artistMatches(t.composer, d))
     );
     const discoverBasePool =
-      nonDirectorDiscoverPool.length >= 4
-        ? nonDirectorDiscoverPool
-        : freshDiscoverCandidates.length > 0
-          ? freshDiscoverCandidates
-          : unplayedCandidates.length > 0
-            ? unplayedCandidates
-            : availableTracks.filter((t) => !featuredIds.has(t.id));
+      unfamiliarDiscoverPool.length >= 4
+        ? unfamiliarDiscoverPool
+        : nonDirectorDiscoverPool.length >= 4
+          ? nonDirectorDiscoverPool
+          : freshDiscoverCandidates.length > 0
+            ? freshDiscoverCandidates.filter((t) => !behaviorProfile.heavilySkippedIds.has(t.id))
+            : unplayedCandidates.length > 0
+              ? unplayedCandidates.filter((t) => !behaviorProfile.heavilySkippedIds.has(t.id))
+              : availableTracks.filter((t) => !featuredIds.has(t.id) && !behaviorProfile.heavilySkippedIds.has(t.id));
+
+    const scoredDiscoverPool = discoverBasePool
+      .slice()
+      .sort((a, b) => {
+        const gA = (a.genre && (behaviorProfile.genreWeights.get(a.genre) || 0)) || 0;
+        const gB = (b.genre && (behaviorProfile.genreWeights.get(b.genre) || 0)) || 0;
+        if (Math.abs(gB - gA) > 0.2) return gB - gA;
+        if (seed) {
+          return (deterministicSeedHash(`disc:${a.id}:${seed}`) % 17) - (deterministicSeedHash(`disc:${b.id}:${seed}`) % 17);
+        }
+        return 0;
+      });
     const discoverNewMusic = spreadArtistsAndAlbums(
-      deduplicateTracks(discoverBasePool.length > 0 ? discoverBasePool : availableTracks.slice().reverse())
+      deduplicateTracks(scoredDiscoverPool.length > 0 ? scoredDiscoverPool : availableTracks.filter((t) => !recentlyPlayedIds.has(t.id)).reverse())
     ).slice(0, 16);
 
     // 10. Movie Soundtracks
@@ -1643,23 +2119,51 @@ export class RecommendationEngineService {
       similarToFavouriteSongs = similarSongs;
     }
 
-    const favArtistTrackCandidates = availableTracks.filter((t) => {
-      const aLower = (t.artist || '').toLowerCase();
-      const cLower = (t.composer || '').toLowerCase();
-      const sLowers = (t.singers || []).map((s) => s.toLowerCase());
-      return (
-        Array.from(favArtistsSet).some(
-          (a) => aLower.includes(a) || a.includes(aLower) || sLowers.some((s) => s.includes(a) || a.includes(s))
-        ) ||
-        Array.from(favDirectorsSet).some(
-          (d) => cLower.includes(d) || d.includes(cLower)
-        )
-      );
-    });
-    const moreFromFavouriteArtists = (
-      favArtistTrackCandidates.length > 0
-        ? favArtistTrackCandidates
-        : scoredTracks.map((s) => s.track)
+    const effectiveFavArtists =
+      favArtistsSet.size > 0 || favDirectorsSet.size > 0
+        ? null
+        : new Set(behaviorProfile.topPlayedArtists.slice(0, 3).map((a) => normalizeArtistToken(a.name)).filter(Boolean));
+
+    const favArtistTrackCandidates = availableTracks
+      .filter((t) => {
+        if (behaviorProfile.heavilySkippedIds.has(t.id)) return false;
+        const aLower = (t.artist || '').toLowerCase();
+        const cLower = (t.composer || '').toLowerCase();
+        const sLowers = (t.singers || []).map((s) => s.toLowerCase());
+        if (effectiveFavArtists) {
+          return (
+            effectiveFavArtists.has(normalizeArtistToken(t.artist)) ||
+            effectiveFavArtists.has(normalizeArtistToken(t.composer)) ||
+            (t.singers || []).some((s) => effectiveFavArtists.has(normalizeArtistToken(s)))
+          );
+        }
+        return (
+          Array.from(favArtistsSet).some(
+            (a) => aLower.includes(a) || a.includes(aLower) || sLowers.some((s) => s.includes(a) || a.includes(s))
+          ) ||
+          Array.from(favDirectorsSet).some(
+            (d) => cLower.includes(d) || d.includes(cLower)
+          )
+        );
+      })
+      .sort((a, b) => {
+        // Prioritize NEW & LESS-FREQUENTLY PLAYED tracks from preferred artists
+        const sA = behaviorProfile.statMap.get(a.id);
+        const sB = behaviorProfile.statMap.get(b.id);
+        const freqA = (sA?.playCount || 0) + (sA?.completedCount || 0) * 2 + (sA?.replayCount || 0) * 2;
+        const freqB = (sB?.playCount || 0) + (sB?.completedCount || 0) * 2 + (sB?.replayCount || 0) * 2;
+        if (freqA !== freqB) return freqA - freqB;
+        if (seed) {
+          return (deterministicSeedHash(`fav:${a.id}:${seed}`) % 13) - (deterministicSeedHash(`fav:${b.id}:${seed}`) % 13);
+        }
+        return 0;
+      });
+    const moreFromFavouriteArtists = spreadArtistsAndAlbums(
+      deduplicateTracks(
+        favArtistTrackCandidates.length > 0
+          ? favArtistTrackCandidates
+          : scoredTracks.filter((s) => !behaviorProfile.heavilySkippedIds.has(s.track.id)).map((s) => s.track)
+      )
     ).slice(0, 16);
 
     const primaryDirector =
@@ -1685,8 +2189,29 @@ export class RecommendationEngineService {
     // 11. Discover Something New
     const discoverSomethingNew = discoverNewMusic;
 
-    // 12. Your Mood Mix
-    const yourMoodMix = moodPlaylists;
+    // 12. Your Mood Mix & Your Listening Mood
+    const yourMoodMix = personalizedMoodOrder;
+    const dominantMoodCard =
+      moodPlaylists.find((m) => eq(m.mood, behaviorProfile.dominantMood)) || moodPlaylists[0];
+    const baseMoodTracks = spreadArtistsAndAlbums(
+      deduplicateTracks(
+        (dominantMoodCard?.tracks || []).filter((t) => !behaviorProfile.heavilySkippedIds.has(t.id))
+      )
+    );
+    const yourListeningMood = {
+      mood: behaviorProfile.dominantMood,
+      reason: behaviorProfile.dominantMoodReason,
+      tracks: (seed && baseMoodTracks.length > 1
+        ? baseMoodTracks
+            .slice()
+            .sort(
+              (a, b) =>
+                (deterministicSeedHash(`ymood:${a.id}:${seed}`) % 11) -
+                (deterministicSeedHash(`ymood:${b.id}:${seed}`) % 11)
+            )
+        : baseMoodTracks
+      ).slice(0, 14)
+    };
 
     // 14. Your Most Played Artists
     const mostPlayedArtists = favouriteArtists;
@@ -1784,6 +2309,7 @@ export class RecommendationEngineService {
       newReleases,
       discoverSomethingNew,
       yourMoodMix,
+      yourListeningMood,
       mostPlayedArtists,
       songsYouMayLike,
 
@@ -2487,9 +3013,10 @@ export class RecommendationEngineService {
     );
 
     // 3. Collect strictly eligible, unique, available tracks matching selected languages
+    const userRemovedSet = !isGuest ? syncStore.getUserRemovedLibrarySongs(userId) : new Set<string>();
     const uniqueEligibleTracks = deduplicateTracks(
       catalog.filter((t) => {
-        if (syncStore.isSongDeleted(t.id)) return false;
+        if (syncStore.isSongDeleted(t.id) || userRemovedSet.has(t.id)) return false;
         if (!Boolean(t.videoId || t.fullAudioUrl || t.previewUrl || t.isPlayableDirectly)) return false;
         return isSongLanguageEligible(t, userLangs);
       })
@@ -2758,10 +3285,14 @@ export class RecommendationEngineService {
     }
 
     const masterCatalog = this.getMasterCatalog();
+    const userRemovedSet = userId && userId !== 'guest_user'
+      ? syncStore.getUserRemovedLibrarySongs(userId)
+      : new Set<string>();
     const availableTracks = deduplicateTracks(
       masterCatalog.filter(
         (t) =>
           !syncStore.isSongDeleted(t.id) &&
+          !userRemovedSet.has(t.id) &&
           isSongLanguageEligible(t, targetLanguages) &&
           Boolean(t.videoId || t.fullAudioUrl || t.previewUrl || t.isPlayableDirectly)
       )

@@ -272,6 +272,69 @@ export class SupabaseFavoritesService {
   }
 
   /**
+   * Add multiple tracks to a user's favorites idempotently, preventing duplicates
+   */
+  static async addFavoritesBatch(
+    userId: string,
+    items: Array<{
+      id: string;
+      title?: string;
+      artist?: string;
+      artworkUrl?: string;
+      durationMs?: number;
+      composer?: string;
+      movieName?: string;
+      language?: string;
+    }>
+  ): Promise<{ addedIds: string[]; skippedIds: string[]; totalFavorites: number }> {
+    if (!userId || !Array.isArray(items) || items.length === 0) {
+      return {
+        addedIds: [],
+        skippedIds: [],
+        totalFavorites: syncStore.getUserFavorites(userId).length
+      };
+    }
+
+    const existingIds = new Set(await this.getUserFavoriteIds(userId));
+    for (const localId of syncStore.getUserFavorites(userId)) {
+      existingIds.add(localId);
+    }
+
+    const addedIds: string[] = [];
+    const skippedIds: string[] = [];
+
+    for (const item of items) {
+      if (!item?.id) continue;
+      if (existingIds.has(item.id)) {
+        if (!skippedIds.includes(item.id)) skippedIds.push(item.id);
+        continue;
+      }
+
+      existingIds.add(item.id);
+      const ok = await this.addFavorite(userId, item.id, {
+        title: item.title,
+        artist: item.artist,
+        artworkUrl: item.artworkUrl,
+        durationMs: item.durationMs,
+        composer: item.composer,
+        movieName: item.movieName,
+        language: item.language
+      });
+      if (ok) {
+        addedIds.push(item.id);
+      } else {
+        throw new Error(`Failed to save favorite "${item.id}" to database`);
+      }
+    }
+
+    return {
+      addedIds,
+      skippedIds,
+      totalFavorites: existingIds.size
+    };
+  }
+
+  /**
    * Delete a favorite record from Supabase
    */
   static async removeFavorite(userId: string, targetId: string): Promise<boolean> {

@@ -251,6 +251,7 @@ class InMemorySyncStore {
   dailyMixes: Map<string, DailyMixRecord[]> = new Map(); // userId -> DailyMixRecord[]
   userSongStats: Map<string, Map<string, SongListeningStat>> = new Map(); // userId -> (songId -> SongListeningStat)
   deletedSongIds: Set<string> = new Set();
+  userRemovedLibrarySongs: Map<string, Set<string>> = new Map(); // userId -> Set<songId>
   persistedPlaybackSessions: Map<string, PersistedPlaybackSessionRecord> = new Map();
   userCyclePlayedIds: Map<string, Set<string>> = new Map();
 
@@ -338,6 +339,11 @@ class InMemorySyncStore {
         if (parsed.deletedSongIds && Array.isArray(parsed.deletedSongIds)) {
           this.deletedSongIds = new Set(parsed.deletedSongIds);
         }
+        if (parsed.userRemovedLibrarySongs && Array.isArray(parsed.userRemovedLibrarySongs)) {
+          this.userRemovedLibrarySongs = new Map(
+            parsed.userRemovedLibrarySongs.map(([uid, ids]: [string, string[]]) => [uid, new Set(ids)])
+          );
+        }
         if (parsed.persistedPlaybackSessions && Array.isArray(parsed.persistedPlaybackSessions)) {
           this.persistedPlaybackSessions = new Map(parsed.persistedPlaybackSessions);
         }
@@ -379,6 +385,7 @@ class InMemorySyncStore {
           historyIdCounter: this.historyIdCounter,
           eventIdCounter: this.eventIdCounter,
           deletedSongIds: Array.from(this.deletedSongIds),
+          userRemovedLibrarySongs: Array.from(this.userRemovedLibrarySongs.entries()).map(([k, v]) => [k, Array.from(v)]),
           persistedPlaybackSessions: Array.from(this.persistedPlaybackSessions.entries()),
           userCyclePlayedIds: Array.from(this.userCyclePlayedIds.entries()).map(([k, v]) => [k, Array.from(v)])
         };
@@ -672,6 +679,34 @@ class InMemorySyncStore {
     return new Set(this.deletedSongIds);
   }
 
+  removeSongFromUserLibrary(userId: string, songId: string): boolean {
+    if (!userId || !songId) return false;
+    if (!this.userRemovedLibrarySongs.has(userId)) {
+      this.userRemovedLibrarySongs.set(userId, new Set());
+    }
+    const set = this.userRemovedLibrarySongs.get(userId)!;
+    const newlyAdded = !set.has(songId);
+    set.add(songId);
+    this.persistToDisk();
+    return newlyAdded;
+  }
+
+  restoreSongToUserLibrary(userId: string, songId: string): boolean {
+    const set = this.userRemovedLibrarySongs.get(userId);
+    if (!set) return false;
+    const removed = set.delete(songId);
+    if (removed) this.persistToDisk();
+    return removed;
+  }
+
+  getUserRemovedLibrarySongs(userId: string): Set<string> {
+    return new Set(this.userRemovedLibrarySongs.get(userId) || []);
+  }
+
+  isSongRemovedFromUserLibrary(userId: string, songId: string): boolean {
+    return this.userRemovedLibrarySongs.get(userId)?.has(songId) || false;
+  }
+
   searchSongs(query: string): SongMetadata[] {
     const q = query.toLowerCase();
     return this.getSongs().filter(
@@ -695,6 +730,7 @@ class InMemorySyncStore {
     description?: string,
     initialSongIds?: string[]
   ): PlaylistData {
+    const dedupedSongIds = Array.from(new Set(initialSongIds || []));
     const playlist: PlaylistData = {
       id: crypto.randomUUID(),
       userId,
@@ -702,19 +738,22 @@ class InMemorySyncStore {
       description: description || '',
       artworkUrl,
       isFavorite: false,
-      songIds: initialSongIds ? [...initialSongIds] : [],
+      songIds: dedupedSongIds,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
     this.playlists.set(playlist.id, playlist);
+    this.persistToDisk();
     return playlist;
   }
 
   reorderPlaylistSongs(playlistId: string, songIds: string[]): PlaylistData | undefined {
     const playlist = this.playlists.get(playlistId);
     if (!playlist) return undefined;
-    playlist.songIds = [...songIds];
+    playlist.songIds = Array.from(new Set(songIds));
     playlist.updatedAt = new Date().toISOString();
+    this.playlists.set(playlistId, playlist);
+    this.persistToDisk();
     return playlist;
   }
 
@@ -724,14 +763,20 @@ class InMemorySyncStore {
     const updated = {
       ...playlist,
       ...updates,
+      songIds: updates.songIds ? Array.from(new Set(updates.songIds)) : playlist.songIds,
       updatedAt: new Date().toISOString()
     };
     this.playlists.set(id, updated);
+    this.persistToDisk();
     return updated;
   }
 
   deletePlaylist(id: string): boolean {
-    return this.playlists.delete(id);
+    const removed = this.playlists.delete(id);
+    if (removed) {
+      this.persistToDisk();
+    }
+    return removed;
   }
 
   addSongToPlaylist(playlistId: string, songId: string): PlaylistData | undefined {
@@ -740,6 +785,8 @@ class InMemorySyncStore {
     if (!playlist.songIds.includes(songId)) {
       playlist.songIds.push(songId);
       playlist.updatedAt = new Date().toISOString();
+      this.playlists.set(playlistId, playlist);
+      this.persistToDisk();
     }
     return playlist;
   }
@@ -747,8 +794,13 @@ class InMemorySyncStore {
   removeSongFromPlaylist(playlistId: string, songId: string): PlaylistData | undefined {
     const playlist = this.playlists.get(playlistId);
     if (!playlist) return undefined;
-    playlist.songIds = playlist.songIds.filter(id => id !== songId);
-    playlist.updatedAt = new Date().toISOString();
+    const nextIds = playlist.songIds.filter(id => id !== songId);
+    if (nextIds.length !== playlist.songIds.length) {
+      playlist.songIds = nextIds;
+      playlist.updatedAt = new Date().toISOString();
+      this.playlists.set(playlistId, playlist);
+      this.persistToDisk();
+    }
     return playlist;
   }
 

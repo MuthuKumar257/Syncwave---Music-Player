@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Track } from '../api/types';
 import { apiClient } from '../api/client';
+import { useLocalMusicStore } from './useLocalMusicStore';
 
 export interface MobilePlaylist {
   id: string;
@@ -19,12 +20,16 @@ interface StoredLibraryData {
   favorites: string[];
   favoriteTracks: Track[];
   playlists: MobilePlaylist[];
+  removedSongIds?: string[];
 }
 
 interface MobileLibraryState {
   favorites: string[];
   favoriteTracks: Track[];
   playlists: MobilePlaylist[];
+  removedSongIds: string[];
+  removingSongIds: string[];
+  libraryError: string | null;
   currentUserId: string | null;
   isLoading: boolean;
   isInitialized: boolean;
@@ -35,6 +40,7 @@ interface MobileLibraryState {
   resetForUser: (userId?: string | null) => Promise<void>;
   clearAllLibraryData: (userId?: string | null) => Promise<void>;
   toggleFavorite: (track: Track) => Promise<boolean>;
+  addTracksToFavorites: (tracks: Track[]) => Promise<{ addedCount: number; skippedCount: number }>;
   isFavorite: (trackId: string) => boolean;
   syncFavorites: () => Promise<void>;
   syncPlaylists: () => Promise<void>;
@@ -46,7 +52,13 @@ interface MobileLibraryState {
   ) => Promise<MobilePlaylist>;
   updatePlaylist: (
     playlistId: string,
-    updates: { name?: string; description?: string; artworkUrl?: string }
+    updates: {
+      name?: string;
+      description?: string;
+      artworkUrl?: string;
+      trackIds?: string[];
+      tracks?: Track[];
+    }
   ) => Promise<void>;
   deletePlaylist: (playlistId: string) => Promise<void>;
   addTrackToPlaylist: (playlistId: string, track: Track) => Promise<boolean>;
@@ -56,6 +68,9 @@ interface MobileLibraryState {
   getPlaylistById: (playlistId: string) => MobilePlaylist | undefined;
   fetchPlaylistDetails: (playlistId: string) => Promise<MobilePlaylist | null>;
   isInPlaylist: (playlistId: string, trackId: string) => boolean;
+  removeSongFromLibrary: (trackOrId: Track | string) => Promise<boolean>;
+  syncRemovedLibrarySongs: () => Promise<void>;
+  isRemovedFromLibrary: (songId: string) => boolean;
 }
 
 const getStorageKey = (userId?: string | null) =>
@@ -175,6 +190,9 @@ export const useLibraryStore = create<MobileLibraryState>((set, get) => ({
   favorites: [],
   favoriteTracks: [],
   playlists: [],
+  removedSongIds: [],
+  removingSongIds: [],
+  libraryError: null,
   currentUserId: null,
   isLoading: false,
   isInitialized: false,
@@ -182,14 +200,29 @@ export const useLibraryStore = create<MobileLibraryState>((set, get) => ({
   initialize: async (userId?: string | null) => {
     const targetUserId = getEffectiveUserId(userId);
     if (!targetUserId) {
-      // Guest mode: clear personal favorites and playlists from memory
-      set({
-        favorites: [],
-        favoriteTracks: [],
-        playlists: [],
-        currentUserId: null,
-        isInitialized: true
-      });
+      // Guest mode: load guest-scoped removed songs while keeping favorites/playlists empty
+      try {
+        const rawGuest = await AsyncStorage.getItem(getStorageKey('guest'));
+        const guestRemoved = rawGuest ? (JSON.parse(rawGuest).removedSongIds as string[] | undefined) || [] : [];
+        useLocalMusicStore.getState().applyRemovedSongIds(guestRemoved);
+        set({
+          favorites: [],
+          favoriteTracks: [],
+          playlists: [],
+          removedSongIds: guestRemoved,
+          currentUserId: null,
+          isInitialized: true
+        });
+      } catch {
+        set({
+          favorites: [],
+          favoriteTracks: [],
+          playlists: [],
+          removedSongIds: [],
+          currentUserId: null,
+          isInitialized: true
+        });
+      }
       return;
     }
 
@@ -199,21 +232,30 @@ export const useLibraryStore = create<MobileLibraryState>((set, get) => ({
       const raw = await AsyncStorage.getItem(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<StoredLibraryData>;
+        const removedIds = Array.isArray(parsed.removedSongIds) ? parsed.removedSongIds : [];
         set({
           favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
           favoriteTracks: Array.isArray(parsed.favoriteTracks) ? parsed.favoriteTracks : [],
           playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
+          removedSongIds: removedIds,
           currentUserId: targetUserId,
           isInitialized: true
         });
+        try {
+          useLocalMusicStore.getState().applyRemovedSongIds(removedIds);
+        } catch {}
       } else {
         set({
           favorites: [],
           favoriteTracks: [],
           playlists: [],
+          removedSongIds: [],
           currentUserId: targetUserId,
           isInitialized: true
         });
+        try {
+          useLocalMusicStore.getState().applyRemovedSongIds([]);
+        } catch {}
       }
     } catch {
       set({ isInitialized: true, currentUserId: targetUserId });
@@ -223,6 +265,7 @@ export const useLibraryStore = create<MobileLibraryState>((set, get) => ({
     if (targetUserId) {
       void get().syncFavorites();
       void get().syncPlaylists();
+      void get().syncRemovedLibrarySongs();
     }
   },
 
@@ -309,6 +352,9 @@ export const useLibraryStore = create<MobileLibraryState>((set, get) => ({
           track,
           action: isFav ? 'REMOVE' : 'ADD'
         });
+        import('./useRecommendationStore')
+          .then((m) => m.useRecommendationStore.getState().fetchFeed?.(undefined, { silent: true }))
+          .catch(() => {});
       } catch (err) {
         // Rollback state if server operation failed
         set({ favorites: prevFavorites, favoriteTracks: prevFavoriteTracks });
@@ -329,8 +375,192 @@ export const useLibraryStore = create<MobileLibraryState>((set, get) => ({
     return !isFav;
   },
 
+  addTracksToFavorites: async (tracks: Track[]): Promise<{ addedCount: number; skippedCount: number }> => {
+    if (!Array.isArray(tracks) || tracks.length === 0) {
+      return { addedCount: 0, skippedCount: 0 };
+    }
+
+    const dedupedTracks: Track[] = [];
+    const seen = new Set<string>();
+    for (const t of tracks) {
+      if (t?.id && !seen.has(t.id)) {
+        seen.add(t.id);
+        dedupedTracks.push(t);
+      }
+    }
+
+    const prevFavorites = [...get().favorites];
+    const prevFavoriteTracks = [...get().favoriteTracks];
+    const existingSet = new Set(prevFavorites);
+    const newTracks = dedupedTracks.filter((t) => !existingSet.has(t.id));
+
+    if (newTracks.length === 0) {
+      return { addedCount: 0, skippedCount: dedupedTracks.length };
+    }
+
+    const nextFavorites = Array.from(new Set([...newTracks.map((t) => t.id), ...prevFavorites]));
+    const nextFavoriteTracks = [
+      ...newTracks,
+      ...prevFavoriteTracks.filter((t) => !newTracks.some((nt) => nt.id === t.id))
+    ];
+
+    set({ favorites: nextFavorites, favoriteTracks: nextFavoriteTracks });
+
+    const targetUserId = getEffectiveUserId(get().currentUserId);
+    const storageKey = getStorageKey(targetUserId);
+    try {
+      await AsyncStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          favorites: nextFavorites,
+          favoriteTracks: nextFavoriteTracks,
+          playlists: get().playlists
+        })
+      );
+    } catch {}
+
+    if (targetUserId) {
+      try {
+        const res = await apiClient.post<{
+          success: boolean;
+          addedCount?: number;
+          skippedCount?: number;
+        }>('/api/favorites/batch', { songs: dedupedTracks });
+        return {
+          addedCount:
+            typeof res?.data?.addedCount === 'number' ? res.data.addedCount : newTracks.length,
+          skippedCount:
+            typeof res?.data?.skippedCount === 'number'
+              ? res.data.skippedCount
+              : dedupedTracks.length - newTracks.length
+        };
+      } catch (err) {
+        set({ favorites: prevFavorites, favoriteTracks: prevFavoriteTracks });
+        try {
+          await AsyncStorage.setItem(
+            storageKey,
+            JSON.stringify({
+              favorites: prevFavorites,
+              favoriteTracks: prevFavoriteTracks,
+              playlists: get().playlists
+            })
+          );
+        } catch {}
+        throw err;
+      }
+    }
+
+    return {
+      addedCount: newTracks.length,
+      skippedCount: dedupedTracks.length - newTracks.length
+    };
+  },
+
   isFavorite: (trackId: string): boolean => {
     return get().favorites.includes(trackId);
+  },
+
+  isRemovedFromLibrary: (songId: string): boolean => {
+    return get().removedSongIds.includes(songId);
+  },
+
+  syncRemovedLibrarySongs: async (): Promise<void> => {
+    const targetUserId = getEffectiveUserId(get().currentUserId);
+    if (!targetUserId) return;
+
+    try {
+      const res = await apiClient.get<{ success: boolean; data: string[] }>('/api/songs/library/removed');
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        const merged = Array.from(new Set([...get().removedSongIds, ...res.data.data]));
+        set({ removedSongIds: merged });
+
+        const storageKey = getStorageKey(targetUserId);
+        await AsyncStorage.setItem(
+          storageKey,
+          JSON.stringify({
+            favorites: get().favorites,
+            favoriteTracks: get().favoriteTracks,
+            playlists: get().playlists,
+            removedSongIds: merged
+          })
+        );
+
+        try {
+          useLocalMusicStore.getState().applyRemovedSongIds(merged);
+        } catch {}
+        try {
+          const { useRecommendationStore } = await import('./useRecommendationStore');
+          const recStore = useRecommendationStore.getState();
+          for (const id of merged) {
+            recStore.removeTrackFromRecommendations(id);
+          }
+        } catch {}
+      }
+    } catch {}
+  },
+
+  removeSongFromLibrary: async (trackOrId: Track | string): Promise<boolean> => {
+    const songId = typeof trackOrId === 'string' ? trackOrId : trackOrId?.id;
+    if (!songId) return false;
+    if (get().removingSongIds.includes(songId)) {
+      return false;
+    }
+
+    const targetUserId = getEffectiveUserId(get().currentUserId);
+    set({
+      removingSongIds: [...get().removingSongIds, songId],
+      libraryError: null
+    });
+
+    try {
+      // 1. If authenticated, verify Supabase/backend removal succeeds before committing
+      if (targetUserId) {
+        const res = await apiClient.delete<{ success: boolean; message?: string }>(
+          `/api/songs/library/${encodeURIComponent(songId)}`
+        );
+        if (!res.data?.success) {
+          throw new Error(res.data?.message || 'Unable to remove song from library');
+        }
+      }
+
+      // 2. Persist user-specific removal in user-scoped AsyncStorage (playlists, favorites, downloads & history remain untouched)
+      const nextRemoved = Array.from(new Set([...get().removedSongIds, songId]));
+      set({ removedSongIds: nextRemoved, libraryError: null });
+
+      const storageKey = getStorageKey(targetUserId);
+      await AsyncStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          favorites: get().favorites,
+          favoriteTracks: get().favoriteTracks,
+          playlists: get().playlists,
+          removedSongIds: nextRemoved
+        })
+      );
+
+      // 3. Immediately update local library list, upcoming queue & recommendations
+      try {
+        useLocalMusicStore.getState().applyRemovedSongIds(nextRemoved);
+      } catch {}
+      try {
+        const { usePlayerStore } = await import('./usePlayerStore');
+        usePlayerStore.getState().removeUpcomingSongFromQueue(songId);
+      } catch {}
+      try {
+        const { useRecommendationStore } = await import('./useRecommendationStore');
+        useRecommendationStore.getState().removeTrackFromRecommendations(songId);
+      } catch {}
+
+      return true;
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Failed to remove song from library';
+      set({ libraryError: msg });
+      throw new Error(msg);
+    } finally {
+      set({
+        removingSongIds: get().removingSongIds.filter((id) => id !== songId)
+      });
+    }
   },
 
   syncFavorites: async (): Promise<void> => {
@@ -426,25 +656,23 @@ export const useLibraryStore = create<MobileLibraryState>((set, get) => ({
           };
         });
 
-        if (serverPlaylists.length > 0) {
-          // Merge local and server playlists
-          const localOnly = get().playlists.filter(
-            (lp) => !serverPlaylists.some((sp) => sp.id === lp.id) && !lp.id.startsWith('default_')
-          );
-          const merged = [...serverPlaylists, ...localOnly];
-          set({ playlists: merged });
+        // Cloud returned authoritative playlist list for this user
+        const localUnsynced = get().playlists.filter(
+          (lp) => lp.id.startsWith('pl_') && !serverPlaylists.some((sp) => sp.id === lp.id)
+        );
+        const merged = [...serverPlaylists, ...localUnsynced];
+        set({ playlists: merged });
 
-          const targetUserId = getEffectiveUserId(get().currentUserId);
-          const storageKey = getStorageKey(targetUserId);
-          await AsyncStorage.setItem(
-            storageKey,
-            JSON.stringify({
-              favorites: get().favorites,
-              favoriteTracks: get().favoriteTracks,
-              playlists: merged
-            })
-          );
-        }
+        const targetUserId = getEffectiveUserId(get().currentUserId);
+        const storageKey = getStorageKey(targetUserId);
+        await AsyncStorage.setItem(
+          storageKey,
+          JSON.stringify({
+            favorites: get().favorites,
+            favoriteTracks: get().favoriteTracks,
+            playlists: merged
+          })
+        );
       }
     } catch {}
   },
@@ -518,6 +746,14 @@ export const useLibraryStore = create<MobileLibraryState>((set, get) => ({
         );
         set({ playlists: replaced });
         newPl.id = serverPl.id;
+        await AsyncStorage.setItem(
+          storageKey,
+          JSON.stringify({
+            favorites: get().favorites,
+            favoriteTracks: get().favoriteTracks,
+            playlists: replaced
+          })
+        );
       }
     } catch {}
 
@@ -526,16 +762,36 @@ export const useLibraryStore = create<MobileLibraryState>((set, get) => ({
 
   updatePlaylist: async (
     playlistId: string,
-    updates: { name?: string; description?: string; artworkUrl?: string }
+    updates: {
+      name?: string;
+      description?: string;
+      artworkUrl?: string;
+      trackIds?: string[];
+      tracks?: Track[];
+    }
   ): Promise<void> => {
     const pl = get().playlists.find((p) => p.id === playlistId);
     if (!pl) return;
+
+    const nextTracks = Array.isArray(updates.tracks)
+      ? updates.tracks
+      : Array.isArray(updates.trackIds)
+        ? (updates.trackIds
+            .map((id) => pl.tracks.find((t) => t.id === id))
+            .filter(Boolean) as Track[])
+        : pl.tracks;
+
+    const nextTrackIds = Array.isArray(updates.trackIds)
+      ? Array.from(new Set(updates.trackIds))
+      : nextTracks.map((t) => t.id);
 
     const updatedPl: MobilePlaylist = {
       ...pl,
       name: updates.name !== undefined ? updates.name.trim() || pl.name : pl.name,
       description: updates.description !== undefined ? updates.description : pl.description,
       artworkUrl: updates.artworkUrl !== undefined ? updates.artworkUrl : pl.artworkUrl,
+      trackIds: nextTrackIds,
+      tracks: nextTracks,
       updatedAt: new Date().toISOString()
     };
 
@@ -556,7 +812,13 @@ export const useLibraryStore = create<MobileLibraryState>((set, get) => ({
 
     // Cloud sync
     try {
-      await apiClient.put(`/api/playlists/${encodeURIComponent(playlistId)}`, updates);
+      await apiClient.put(`/api/playlists/${encodeURIComponent(playlistId)}`, {
+        name: updatedPl.name,
+        description: updatedPl.description,
+        artworkUrl: updatedPl.artworkUrl,
+        songIds: updates.trackIds !== undefined ? nextTrackIds : undefined,
+        songs: updates.tracks !== undefined ? nextTracks : undefined
+      });
     } catch {}
   },
 

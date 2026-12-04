@@ -155,6 +155,11 @@ export interface PersonalizedFeed {
   newReleases: Track[];
   discoverSomethingNew?: Track[];
   yourMoodMix?: MoodPlaylistItem[];
+  yourListeningMood?: {
+    mood: string;
+    reason: string;
+    tracks: Track[];
+  };
   continueListening: Track[];
   mostPlayedArtists?: ArtistGroup[];
   songsYouMayLike?: Track[];

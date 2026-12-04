@@ -97,22 +97,28 @@ export function getPlaylistShareUrl(playlistId: string): string {
 /**
  * Generate the standard SyncWave share message for a playlist
  */
-export function getPlaylistShareMessage(playlistName: string, playlistId: string): string {
+export function getPlaylistShareMessage(
+  playlistName: string,
+  playlistId: string,
+  artworkUrl?: string
+): string {
   const url = getPlaylistShareUrl(playlistId);
-  return `Listen to the playlist "${playlistName}" on ${APP_NAME}.\n\nListen here: ${url}`;
+  const coverLine = artworkUrl ? `\nCover: ${artworkUrl}` : '';
+  return `Listen to the playlist "${playlistName}" on ${APP_NAME}.${coverLine}\n\nListen here: ${url}`;
 }
 
 export interface SharePlaylistPayload {
   id: string;
   name: string;
+  artworkUrl?: string;
 }
 
 /**
- * Trigger native share sheet for a playlist
+ * Trigger native share sheet for a playlist with name, cover, and shareable link
  */
 export async function sharePlaylist(playlist: SharePlaylistPayload): Promise<{ action: string; activityType?: string | null }> {
   const url = getPlaylistShareUrl(playlist.id);
-  const message = getPlaylistShareMessage(playlist.name, playlist.id);
+  const message = getPlaylistShareMessage(playlist.name, playlist.id, playlist.artworkUrl);
 
   try {
     const result = await Share.share(

@@ -206,8 +206,10 @@ CREATE TABLE IF NOT EXISTS daily_mixes (
 -- Performance Indexes
 CREATE INDEX IF NOT EXISTS idx_play_history_user_played ON play_history(user_id, played_at DESC);
 CREATE INDEX IF NOT EXISTS idx_play_history_user_song_played ON play_history(user_id, song_id, played_at DESC);
+CREATE INDEX IF NOT EXISTS idx_play_history_user_completed ON play_history(user_id, completed, played_at DESC);
 CREATE INDEX IF NOT EXISTS idx_listening_events_user_ts ON listening_events(user_id, timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_listening_events_user_song_ts ON listening_events(user_id, song_id, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_listening_events_user_type_ts ON listening_events(user_id, event_type, timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_playlists_user ON playlists(user_id);
 CREATE INDEX IF NOT EXISTS idx_favorites_user ON favorites(user_id);
 CREATE INDEX IF NOT EXISTS idx_playlist_songs_playlist ON playlist_songs(playlist_id, order_index);
@@ -489,6 +491,27 @@ DO $$ BEGIN
         CREATE POLICY "Public read for weights config" ON recommendation_weights_config FOR SELECT USING (true);
     END IF;
 END $$;
+
+-- 12. User-Specific Library Removals & RLS (preserves global songs, playlists, favorites, and history)
+CREATE TABLE IF NOT EXISTS user_library_removals (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    song_id VARCHAR(100) NOT NULL,
+    removed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, song_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_library_removals_user ON user_library_removals(user_id);
+ALTER TABLE user_library_removals ENABLE ROW LEVEL SECURITY;
+
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies WHERE tablename = 'user_library_removals' AND policyname = 'Users can manage their own library removals'
+    ) THEN
+        CREATE POLICY "Users can manage their own library removals" ON user_library_removals
+            FOR ALL USING (auth.uid() = user_id OR user_id::text = current_setting('request.jwt.claim.sub', true));
+    END IF;
+END $$;
+
 
 
 

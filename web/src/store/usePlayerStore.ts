@@ -103,9 +103,12 @@ interface PlayerState {
   getNextSong: () => Song | null;
   playTrackAt: (index: number) => void;
   playNextInQueue: (song: Song) => void;
+  playTracksNextInQueue: (songs: Song[]) => number;
   startSongMix: (song: Song) => Promise<void>;
   addToQueue: (song: Song) => void;
+  addTracksToQueue: (songs: Song[]) => number;
   removeFromQueue: (index: number) => void;
+  removeUpcomingSongFromQueue: (songId: string) => void;
   reorderQueue: (fromIndex: number, toIndex: number) => void;
   clearQueue: () => void;
   fetchMoreRecommendations: () => Promise<void>;
@@ -760,7 +763,13 @@ const triggerPlayCount = (song: Song, isReplay: boolean, accumulatedSec: number)
       durationPlayedSec: Math.max(0, Math.round(accumulatedSec)),
       clientPlatform: 'WEB',
     }),
-  }).catch(() => {});
+  })
+    .then(() => {
+      import('./useRecommendationStore')
+        .then((m) => m.useRecommendationStore.getState().fetchFeed?.(undefined, { silent: true }))
+        .catch(() => {});
+    })
+    .catch(() => {});
 };
 
 const trackProgress = (currentSong: Song | null, durationSec: number, isPlaying: boolean) => {
@@ -827,6 +836,9 @@ const handleTrackEnded = (get: () => PlayerState) => {
 
     flushListeningStats(currentSong, playTracking.unreportedDurationSec * 1000, true);
     playTracking.unreportedDurationSec = 0;
+    import('./useRecommendationStore')
+      .then((m) => m.useRecommendationStore.getState().fetchFeed?.(undefined, { silent: true }))
+      .catch(() => {});
   }
 };
 
@@ -858,9 +870,20 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           body: JSON.stringify({
             songId: prevSong.id,
             songName: prevSong.title,
+            movieOrAlbum: prevSong.album,
+            musicDirector: prevSong.composer || prevSong.artist,
+            singers: [prevSong.artist],
+            language: prevSong.language,
+            genre: prevSong.genre,
             skipCount: 1,
           }),
-        }).catch(() => {});
+        })
+          .then(() => {
+            import('./useRecommendationStore')
+              .then((m) => m.useRecommendationStore.getState().fetchFeed?.(undefined, { silent: true }))
+              .catch(() => {});
+          })
+          .catch(() => {});
       }
       if (playTracking.unreportedDurationSec > 0) {
         flushListeningStats(prevSong, playTracking.unreportedDurationSec * 1000, false);
@@ -1809,6 +1832,51 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       persistPlaybackSession(get, true);
     },
 
+    playTracksNextInQueue: (songs: Song[]) => {
+      const uniqueIncoming = deduplicateClientSongs(songs || []);
+      if (uniqueIncoming.length === 0) return 0;
+
+      const { queue, queueIndex, setQueue } = get();
+      if (queue.length === 0) {
+        setQueue(uniqueIncoming, 0);
+        return uniqueIncoming.length;
+      }
+
+      const curIdx = Math.max(0, queueIndex);
+      const currentPlaying = queue[curIdx];
+      const currentCanon = currentPlaying ? getCanonicalClientSongKey(currentPlaying) : '';
+
+      const toInsert = uniqueIncoming.filter((s) => {
+        if (!currentPlaying) return true;
+        const canon = getCanonicalClientSongKey(s);
+        return s.id !== currentPlaying.id && (!canon || canon !== currentCanon);
+      });
+
+      if (toInsert.length === 0) return 0;
+
+      const insertIds = new Set(toInsert.map((s) => s.id));
+      const insertCanons = new Set(toAddKeys(toInsert));
+      const filteredQueue = queue.filter((s, idx) => {
+        if (idx === curIdx) return true;
+        const canon = getCanonicalClientSongKey(s);
+        return !insertIds.has(s.id) && (!canon || !insertCanons.has(canon));
+      });
+
+      const newCurIdx = Math.max(
+        0,
+        filteredQueue.findIndex((s) => s.id === currentPlaying?.id)
+      );
+      filteredQueue.splice(newCurIdx + 1, 0, ...toInsert);
+      set({ queue: filteredQueue, queueIndex: newCurIdx });
+      publishLocalPlaybackState(get, true);
+      persistPlaybackSession(get, true);
+      return toInsert.length;
+
+      function toAddKeys(list: Song[]): string[] {
+        return list.map((item) => getCanonicalClientSongKey(item)).filter(Boolean);
+      }
+    },
+
     startSongMix: async (song: Song) => {
       autoQueueEpoch++;
       const existingHistory = get().sessionPlayedSongIds || [];
@@ -1835,6 +1903,32 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       persistPlaybackSession(get, true);
     },
 
+    addTracksToQueue: (songs: Song[]) => {
+      const uniqueIncoming = deduplicateClientSongs(songs || []);
+      if (uniqueIncoming.length === 0) return 0;
+
+      const { queue, setQueue } = get();
+      if (queue.length === 0) {
+        setQueue(uniqueIncoming, 0);
+        return uniqueIncoming.length;
+      }
+
+      const existingIds = new Set(queue.map((s) => s.id));
+      const existingCanons = new Set(
+        queue.map((s) => getCanonicalClientSongKey(s)).filter(Boolean)
+      );
+      const toAdd = uniqueIncoming.filter((s) => {
+        const canon = getCanonicalClientSongKey(s);
+        return !existingIds.has(s.id) && (!canon || !existingCanons.has(canon));
+      });
+
+      if (toAdd.length === 0) return 0;
+      set({ queue: [...queue, ...toAdd] });
+      publishLocalPlaybackState(get, true);
+      persistPlaybackSession(get, true);
+      return toAdd.length;
+    },
+
     removeFromQueue: (index: number) => {
       const { queue, queueIndex } = get();
       if (index < 0 || index >= queue.length) return;
@@ -1846,6 +1940,28 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         newIndex = Math.min(queueIndex, Math.max(0, newQueue.length - 1));
       }
       set({ queue: newQueue, queueIndex: newIndex });
+      publishLocalPlaybackState(get, true);
+      persistPlaybackSession(get, true);
+    },
+
+    removeUpcomingSongFromQueue: (songId: string) => {
+      if (!songId) return;
+      const { queue, queueIndex, currentSong } = get();
+      if (queue.length === 0) return;
+
+      const curIdx = Math.max(0, queueIndex);
+      const isActiveSong = currentSong?.id === songId;
+      // Preserve currently playing song so playback finishes naturally; remove upcoming occurrences
+      const nextQueue = queue.filter((s, idx) => {
+        if (s.id !== songId) return true;
+        return idx === curIdx && isActiveSong;
+      });
+      if (nextQueue.length === queue.length) return;
+
+      const nextIndex = isActiveSong && currentSong
+        ? Math.max(0, nextQueue.findIndex((s) => s.id === currentSong.id))
+        : Math.min(queueIndex, Math.max(0, nextQueue.length - 1));
+      set({ queue: nextQueue, queueIndex: nextIndex });
       publishLocalPlaybackState(get, true);
       persistPlaybackSession(get, true);
     },

@@ -99,11 +99,14 @@ export interface Song {
 
 export interface Playlist {
   id: string;
+  userId?: string;
   name: string;
   description?: string;
   artworkUrl?: string;
   songIds: string[];
+  songs?: Song[];
   songCount: number;
+  totalDurationMs?: number;
   isFavorite?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -347,6 +350,11 @@ export interface PersonalizedFeed {
   recentlyAdded?: UnifiedTrack[];
   discoverSomethingNew?: UnifiedTrack[];
   yourMoodMix?: MoodPlaylistCard[];
+  yourListeningMood?: {
+    mood: string;
+    reason: string;
+    tracks: UnifiedTrack[];
+  };
   continueListening: UnifiedTrack[];
   mostPlayedArtists?: ArtistRecommendationCard[];
   songsYouMayLike?: UnifiedTrack[];
