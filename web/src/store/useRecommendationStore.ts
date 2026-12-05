@@ -28,6 +28,8 @@ interface RecommendationStore {
   isLoading: boolean;
   isLoadingBase: boolean;
   isRefreshing: boolean;
+  isCheckingPreferences: boolean;
+  preferencesLoadFailed: boolean;
   feedError: string | null;
   baseError: string | null;
   sectionErrors: Record<string, string>;
@@ -44,7 +46,7 @@ interface RecommendationStore {
   retryFeed: () => Promise<void>;
   retrySection: (sectionKey: string) => Promise<void>;
   refreshHome: () => Promise<void>;
-  fetchPreferences: () => Promise<void>;
+  fetchPreferences: (options?: { force?: boolean; allowOpenOnboarding?: boolean }) => Promise<void>;
   updatePreferences: (updates: Partial<UserMusicPreference>) => Promise<void>;
   resetPreferences: () => Promise<void>;
   sendFeedback: (targetId: string, feedbackType: 'LIKE' | 'DISLIKE' | 'HIDE', targetType?: 'SONG' | 'SOUNDTRACK' | 'ARTIST') => Promise<void>;
@@ -77,7 +79,17 @@ const loadCachedPreferences = (): UserMusicPreference | null => {
   try {
     if (typeof localStorage === 'undefined') return null;
     const raw = localStorage.getItem(PREFERENCES_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserMusicPreference;
+    const rawUser = localStorage.getItem('syncwave_user');
+    const token = localStorage.getItem('syncwave_token');
+    if (token && rawUser) {
+      const userObj = JSON.parse(rawUser);
+      if (parsed?.userId && userObj?.id && parsed.userId !== userObj.id) {
+        return null;
+      }
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -142,6 +154,7 @@ const saveCachedBaseSections = (sections: BaseHomeSections) => {
 
 let inFlightFeedRequest: Promise<void> | null = null;
 let inFlightBaseRequest: Promise<void> | null = null;
+let inFlightPreferencesRequest: Promise<void> | null = null;
 
 const getAuthHeaders = (): Record<string, string> => {
   const token = typeof localStorage !== 'undefined' ? localStorage.getItem('syncwave_token') : null;
@@ -169,7 +182,11 @@ export const useRecommendationStore = create<RecommendationStore>((set, get) => 
   const initialPrefs = loadCachedPreferences();
   const hasOnboarded =
     (typeof localStorage !== 'undefined' && localStorage.getItem(ONBOARDING_STORAGE_KEY) === 'true') ||
-    Boolean(initialPrefs?.preferredLanguages && initialPrefs.preferredLanguages.length > 0);
+    Boolean(
+      initialPrefs?.hasCompletedOnboarding ||
+        initialPrefs?.onboardingCompleted ||
+        (initialPrefs?.preferredLanguages && initialPrefs.preferredLanguages.length > 0)
+    );
 
   return {
     feed: loadCachedFeed(),
@@ -179,12 +196,14 @@ export const useRecommendationStore = create<RecommendationStore>((set, get) => 
     isLoading: false,
     isLoadingBase: false,
     isRefreshing: false,
+    isCheckingPreferences: false,
+    preferencesLoadFailed: false,
     feedError: null,
     baseError: null,
     sectionErrors: {},
     lastRefreshedAt: null,
     hasCompletedOnboarding: hasOnboarded,
-    isOnboardingOpen: !hasOnboarded,
+    isOnboardingOpen: false,
     activeLanguageFilter: 'ALL',
     hiddenTrackIds: new Set(),
     likedTrackIds: new Set(),
@@ -278,13 +297,11 @@ export const useRecommendationStore = create<RecommendationStore>((set, get) => 
           const json = await res.json();
           if (json.success && json.data) {
             saveCachedFeed(json.data);
-            const needsLanguage = Boolean(json.data.requiresLanguageSelection);
             set({
               feed: json.data,
               lastRefreshedAt: Date.now(),
               feedError: null,
-              sectionErrors: { ...get().sectionErrors, recommendations: '' },
-              ...(needsLanguage ? { isOnboardingOpen: true, hasCompletedOnboarding: false } : {})
+              sectionErrors: { ...get().sectionErrors, recommendations: '' }
             });
           } else {
             throw new Error(json.message || 'Invalid recommendation payload');
@@ -333,64 +350,107 @@ export const useRecommendationStore = create<RecommendationStore>((set, get) => 
       ]);
     },
 
-    fetchPreferences: async () => {
+    fetchPreferences: async (options?: { force?: boolean; allowOpenOnboarding?: boolean }) => {
       const token = typeof localStorage !== 'undefined' ? localStorage.getItem('syncwave_token') : null;
       if (!token) {
+        // Guest mode: never force onboarding popup; load optional local preview if any
         const cached = loadCachedPreferences();
-        if (cached) {
-          const hasLangs = Boolean(
-            cached.preferredLanguages && cached.preferredLanguages.length > 0
+        if (cached && (!cached.userId || cached.userId === 'guest_user')) {
+          const completed = Boolean(
+            cached.hasCompletedOnboarding ||
+              cached.onboardingCompleted ||
+              (cached.preferredLanguages && cached.preferredLanguages.length > 0)
           );
           set({
             preferences: cached,
-            hasCompletedOnboarding: hasLangs,
-            isOnboardingOpen: !hasLangs,
+            hasCompletedOnboarding: completed,
+            isOnboardingOpen: false,
+            isCheckingPreferences: false,
+            preferencesLoadFailed: false,
             sectionErrors: { ...get().sectionErrors, preferences: '' }
           });
         } else {
-          set({ preferences: null });
+          set({
+            preferences: null,
+            hasCompletedOnboarding: false,
+            isOnboardingOpen: false,
+            isCheckingPreferences: false,
+            preferencesLoadFailed: false
+          });
         }
         return;
       }
 
-      try {
-        const res = await fetch('/api/users/me/preferences', {
-          headers: getAuthHeaders()
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (json.success && json.preferences) {
-            saveCachedPreferences(json.preferences);
-            const hasLangs = Boolean(
-              json.preferences.preferredLanguages && json.preferences.preferredLanguages.length > 0
-            );
-            set({
-              preferences: json.preferences,
-              hasCompletedOnboarding: hasLangs,
-              isOnboardingOpen: !hasLangs,
-              sectionErrors: { ...get().sectionErrors, preferences: '' }
-            });
+      if (inFlightPreferencesRequest && !options?.force) {
+        return inFlightPreferencesRequest;
+      }
+
+      set({ isCheckingPreferences: true, preferencesLoadFailed: false });
+
+      const task = (async () => {
+        try {
+          const res = await fetch('/api/users/me/preferences', {
+            headers: getAuthHeaders()
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.success && json.preferences) {
+              const completed = Boolean(
+                json.onboardingCompleted ||
+                  json.preferences.hasCompletedOnboarding ||
+                  json.preferences.onboardingCompleted ||
+                  (json.preferences.preferredLanguages && json.preferences.preferredLanguages.length > 0)
+              );
+              const normalizedPrefs: UserMusicPreference = {
+                ...json.preferences,
+                hasCompletedOnboarding: completed,
+                onboardingCompleted: completed
+              };
+              saveCachedPreferences(normalizedPrefs);
+              if (typeof localStorage !== 'undefined') {
+                if (completed) localStorage.setItem(ONBOARDING_STORAGE_KEY, 'true');
+                else localStorage.removeItem(ONBOARDING_STORAGE_KEY);
+              }
+              set({
+                preferences: normalizedPrefs,
+                hasCompletedOnboarding: completed,
+                isOnboardingOpen: completed ? false : Boolean(options?.allowOpenOnboarding ?? true),
+                preferencesLoadFailed: false,
+                sectionErrors: { ...get().sectionErrors, preferences: '' }
+              });
+              return;
+            }
           }
-        } else {
-          // If server call fails, fallback to local cache if available
+
+          // Temporary HTTP/server error (or 401): NEVER treat as new user or force onboarding
           const cached = loadCachedPreferences();
           if (cached) {
             set({ preferences: cached });
           }
           set({
+            isOnboardingOpen: false,
+            preferencesLoadFailed: res.status !== 401,
             sectionErrors: { ...get().sectionErrors, preferences: `HTTP ${res.status}` }
           });
+        } catch (err: any) {
+          console.warn('[useRecommendationStore] Failed to fetch preferences:', err);
+          const cached = loadCachedPreferences();
+          if (cached) {
+            set({ preferences: cached });
+          }
+          set({
+            isOnboardingOpen: false,
+            preferencesLoadFailed: true,
+            sectionErrors: { ...get().sectionErrors, preferences: err?.message || 'Failed to fetch preferences' }
+          });
+        } finally {
+          inFlightPreferencesRequest = null;
+          set({ isCheckingPreferences: false });
         }
-      } catch (err: any) {
-        console.warn('[useRecommendationStore] Failed to fetch preferences:', err);
-        const cached = loadCachedPreferences();
-        if (cached) {
-          set({ preferences: cached });
-        }
-        set({
-          sectionErrors: { ...get().sectionErrors, preferences: err?.message || 'Failed to fetch preferences' }
-        });
-      }
+      })();
+
+      inFlightPreferencesRequest = task;
+      return task;
     },
 
     updatePreferences: async (updates) => {
@@ -422,38 +482,55 @@ export const useRecommendationStore = create<RecommendationStore>((set, get) => 
       };
 
       saveCachedPreferences(merged);
-      const hasLangs = Boolean(merged.preferredLanguages && merged.preferredLanguages.length > 0);
+      const completed = Boolean(
+        merged.hasCompletedOnboarding ||
+          merged.onboardingCompleted ||
+          (merged.preferredLanguages && merged.preferredLanguages.length > 0)
+      );
+      if (completed && typeof localStorage !== 'undefined') {
+        localStorage.setItem(ONBOARDING_STORAGE_KEY, 'true');
+      }
       set({
         preferences: merged,
-        hasCompletedOnboarding: hasLangs,
-        isOnboardingOpen: !hasLangs
+        hasCompletedOnboarding: completed,
+        isOnboardingOpen: false
       });
 
-      // Refresh personalized feed and base catalogue with updated preferences
-      get().fetchFeed();
+      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('syncwave_token') : null;
+      if (token) {
+        try {
+          const res = await fetch('/api/users/me/preferences', {
+            method: 'PUT',
+            headers: getAuthHeaders(),
+            body: JSON.stringify(updates)
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.success && json.preferences) {
+              saveCachedPreferences(json.preferences);
+              const serverCompleted = Boolean(
+                json.onboardingCompleted ||
+                  json.preferences.hasCompletedOnboarding ||
+                  json.preferences.onboardingCompleted ||
+                  (json.preferences.preferredLanguages && json.preferences.preferredLanguages.length > 0)
+              );
+              set({
+                preferences: json.preferences,
+                hasCompletedOnboarding: serverCompleted,
+                isOnboardingOpen: false
+              });
+            }
+          }
+        } catch (err) {
+          console.warn('[useRecommendationStore] Failed to update preferences on server:', err);
+        }
+      }
+
+      // Refresh personalized feed and base catalogue after server upsert settles
+      get().fetchFeed(undefined, { force: true });
       get().fetchBaseFeed();
       useAnalyticsStore.getState().fetchStats(true).catch(() => {});
       import('./usePlayerStore').then(m => m.usePlayerStore.getState().pruneQueueByLanguage?.()).catch(() => {});
-
-      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('syncwave_token') : null;
-      if (!token) return;
-
-      try {
-        const res = await fetch('/api/users/me/preferences', {
-          method: 'PUT',
-          headers: getAuthHeaders(),
-          body: JSON.stringify(updates)
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (json.success && json.preferences) {
-            saveCachedPreferences(json.preferences);
-            set({ preferences: json.preferences });
-          }
-        }
-      } catch (err) {
-        console.warn('[useRecommendationStore] Failed to update preferences on server:', err);
-      }
     },
 
     resetPreferences: async () => {
@@ -674,6 +751,8 @@ export const useRecommendationStore = create<RecommendationStore>((set, get) => 
         lastRefreshedAt: null,
         hasCompletedOnboarding: false,
         isOnboardingOpen: false,
+        isCheckingPreferences: false,
+        preferencesLoadFailed: false,
         feedError: null,
         baseError: null,
         sectionErrors: {},

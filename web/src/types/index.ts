@@ -273,6 +273,7 @@ export interface UserMusicPreference {
   favouriteMovies: string[];
   preferredMoods?: string[];
   hasCompletedOnboarding?: boolean;
+  onboardingCompleted?: boolean;
   personalizationEnabled: boolean;
   historyEnabled: boolean;
   updatedAt: string;

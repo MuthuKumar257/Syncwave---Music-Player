@@ -24,18 +24,30 @@ import { Colors } from '../theme/colors';
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export const RootNavigator: React.FC = () => {
-  const { hasCompletedOnboarding, initialize } = useRecommendationStore();
-  const { isAuthenticated, token, hydrate } = useAuthStore();
+  const {
+    hasCompletedOnboarding,
+    isCheckingPreferences,
+    preferencesError,
+    initialize
+  } = useRecommendationStore();
+  const { isAuthenticated, isHydrated, token, hydrate } = useAuthStore();
   const { startSessionSync, stopSessionSync } = usePlaybackSessionStore();
   const [isInitializing, setIsInitializing] = useState(true);
 
   useEffect(() => {
     let isMounted = true;
-    Promise.all([initialize(), hydrate()]).finally(() => {
-      if (isMounted) {
-        setIsInitializing(false);
+    const bootstrap = async () => {
+      try {
+        // Restore auth session strictly BEFORE checking/initializing preferences
+        await hydrate();
+        await initialize();
+      } finally {
+        if (isMounted) {
+          setIsInitializing(false);
+        }
       }
-    });
+    };
+    void bootstrap();
     return () => {
       isMounted = false;
     };
@@ -49,7 +61,7 @@ export const RootNavigator: React.FC = () => {
     }
   }, [isAuthenticated, token, startSessionSync, stopSessionSync]);
 
-  if (isInitializing) {
+  if (isInitializing || !isHydrated || (isAuthenticated && isCheckingPreferences)) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={Colors.accent} />
@@ -57,10 +69,13 @@ export const RootNavigator: React.FC = () => {
     );
   }
 
+  const shouldStartOnboarding =
+    isAuthenticated && !preferencesError && !hasCompletedOnboarding;
+
   return (
     <>
       <Stack.Navigator
-        initialRouteName="MainTabs"
+        initialRouteName={shouldStartOnboarding ? 'LanguageSelection' : 'MainTabs'}
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: Colors.background }

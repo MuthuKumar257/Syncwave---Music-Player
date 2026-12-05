@@ -84,6 +84,7 @@ export const UserPreferencesSchema = z.object({
   favouriteMovies: z.array(z.string()).default([]),
   preferredMoods: z.array(z.string()).default([]),
   hasCompletedOnboarding: z.boolean().default(false),
+  onboardingCompleted: z.boolean().optional(),
   personalizationEnabled: z.boolean().default(true),
   historyEnabled: z.boolean().default(true)
 });

@@ -5,10 +5,13 @@ import { recommendationApi } from '../api/recommendationApi';
 
 const ONBOARDING_KEY = '@syncwave_onboarding_completed_v1';
 const PREFERENCES_STORAGE_KEY = '@syncwave_user_preferences_v1';
+let inFlightMobileInitialize: Promise<void> | null = null;
 
 const persistLocalPreferences = async (state: Partial<RecommendationState>) => {
   try {
+    const activeUserId = state.preferences?.userId || undefined;
     const dataToStore = {
+      ...(activeUserId ? { userId: activeUserId } : {}),
       preferredLanguages: state.selectedLanguages || [],
       favouriteComposers: state.selectedDirectors || [],
       favouriteSingers: state.selectedSingers || [],
@@ -47,6 +50,8 @@ interface RecommendationState {
   isLoadingFeed: boolean;
   isLoadingBase: boolean;
   isLoadingArtists: boolean;
+  isCheckingPreferences: boolean;
+  preferencesError: string | null;
   feedError: string | null;
   baseError: string | null;
 
@@ -94,71 +99,125 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
   isLoadingFeed: false,
   isLoadingBase: false,
   isLoadingArtists: false,
+  isCheckingPreferences: false,
+  preferencesError: null,
   feedError: null,
   baseError: null,
 
   initialize: async () => {
-    try {
-      // 1. Immediately load cached preferences from AsyncStorage
-      const cachedPrefsJson = await AsyncStorage.getItem(PREFERENCES_STORAGE_KEY);
-      if (cachedPrefsJson) {
+    if (inFlightMobileInitialize) {
+      return inFlightMobileInitialize;
+    }
+
+    const runInit = async () => {
+      try {
+        const [token, activeUserId, cachedPrefsJson, completed] = await Promise.all([
+          AsyncStorage.getItem('syncwave_auth_token'),
+          AsyncStorage.getItem('syncwave_user_id'),
+          AsyncStorage.getItem(PREFERENCES_STORAGE_KEY),
+          AsyncStorage.getItem(ONBOARDING_KEY)
+        ]);
+
+        if (cachedPrefsJson) {
+          try {
+            const cached = JSON.parse(cachedPrefsJson);
+            const belongsToUser =
+              !token || !cached?.userId || !activeUserId || cached.userId === activeUserId;
+            if (cached && belongsToUser) {
+              set({
+                selectedLanguages: cached.preferredLanguages || cached.selectedLanguages || [],
+                selectedDirectors: cached.favouriteComposers || cached.selectedDirectors || [],
+                selectedSingers: cached.favouriteSingers || cached.selectedSingers || [],
+                selectedGenres: cached.favouriteGenres || cached.selectedGenres || [],
+                selectedMoods: cached.preferredMoods || cached.selectedMoods || [],
+                hasCompletedOnboarding: Boolean(cached.hasCompletedOnboarding)
+              });
+            }
+          } catch (e) {
+            console.warn('[useRecommendationStore] Failed to parse cached preferences', e);
+          }
+        }
+
+        if (!token) {
+          // Guest mode: preserve optional local choices, never force authenticated onboarding
+          if (completed === 'true') {
+            set({ hasCompletedOnboarding: true });
+          }
+          set({ isCheckingPreferences: false, preferencesError: null });
+          await Promise.all([get().fetchFeed(), get().fetchBaseFeed()]);
+          return;
+        }
+
+        set({ isCheckingPreferences: true, preferencesError: null });
+
+        // Fetch authoritative user preferences from backend / Supabase
         try {
-          const cached = JSON.parse(cachedPrefsJson);
-          if (cached) {
+          const prefs = await recommendationApi.getUserPreferences();
+          const hasCompleted = Boolean(
+            prefs?.hasCompletedOnboarding ||
+              prefs?.onboardingCompleted ||
+              (prefs?.preferredLanguages && prefs.preferredLanguages.length > 0)
+          );
+
+          if (prefs && hasCompleted) {
+            const normalizedPrefs = {
+              ...prefs,
+              hasCompletedOnboarding: true,
+              onboardingCompleted: true
+            };
+            await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
             set({
-              selectedLanguages: cached.preferredLanguages || cached.selectedLanguages || [],
-              selectedDirectors: cached.favouriteComposers || cached.selectedDirectors || [],
-              selectedSingers: cached.favouriteSingers || cached.selectedSingers || [],
-              selectedGenres: cached.favouriteGenres || cached.selectedGenres || [],
-              selectedMoods: cached.preferredMoods || cached.selectedMoods || [],
-              hasCompletedOnboarding: Boolean(cached.hasCompletedOnboarding)
+              preferences: normalizedPrefs,
+              hasCompletedOnboarding: true,
+              preferencesError: null,
+              selectedLanguages:
+                prefs.preferredLanguages?.length > 0 ? prefs.preferredLanguages : get().selectedLanguages,
+              selectedDirectors:
+                prefs.favouriteComposers?.length > 0 ? prefs.favouriteComposers : get().selectedDirectors,
+              selectedSingers:
+                prefs.favouriteSingers?.length > 0 ? prefs.favouriteSingers : get().selectedSingers,
+              selectedGenres:
+                prefs.favouriteGenres?.length > 0 ? prefs.favouriteGenres : get().selectedGenres,
+              selectedMoods:
+                prefs.preferredMoods?.length > 0 ? prefs.preferredMoods : get().selectedMoods
+            });
+            await persistLocalPreferences(get());
+          } else {
+            // Backend explicitly confirmed this authenticated user has not completed onboarding yet
+            await AsyncStorage.removeItem(ONBOARDING_KEY);
+            set({
+              preferences: prefs ? { ...prefs, hasCompletedOnboarding: false } : null,
+              hasCompletedOnboarding: false,
+              preferencesError: null,
+              selectedLanguages: [],
+              selectedDirectors: [],
+              selectedSingers: [],
+              selectedGenres: [],
+              selectedMoods: []
             });
           }
-        } catch (e) {
-          console.warn('[useRecommendationStore] Failed to parse cached preferences', e);
-        }
-      }
-
-      const completed = await AsyncStorage.getItem(ONBOARDING_KEY);
-      if (completed === 'true') {
-        set({ hasCompletedOnboarding: true });
-      }
-
-      const token = await AsyncStorage.getItem('syncwave_auth_token');
-      if (!token) {
-        // Guest mode: PRESERVE user's local selected languages and taste profile!
-        await Promise.all([get().fetchFeed(), get().fetchBaseFeed()]);
-        return;
-      }
-
-      // Fetch user preferences from backend
-      try {
-        const prefs = await recommendationApi.getUserPreferences();
-        if (prefs && prefs.preferredLanguages && prefs.preferredLanguages.length > 0) {
-          const newLanguages = prefs.preferredLanguages;
+        } catch (err: any) {
+          console.warn('[useRecommendationStore] getUserPreferences error:', err);
+          // Temporary API/network error: do NOT treat as a new user requiring onboarding
           set({
-            preferences: prefs,
-            hasCompletedOnboarding: Boolean(prefs.hasCompletedOnboarding),
-            selectedLanguages: newLanguages,
-            selectedDirectors: prefs.favouriteComposers?.length > 0 ? prefs.favouriteComposers : get().selectedDirectors,
-            selectedSingers: prefs.favouriteSingers?.length > 0 ? prefs.favouriteSingers : get().selectedSingers,
-            selectedGenres: prefs.favouriteGenres?.length > 0 ? prefs.favouriteGenres : get().selectedGenres,
-            selectedMoods: prefs.preferredMoods?.length > 0 ? prefs.preferredMoods : get().selectedMoods
+            preferencesError: err?.message || 'Unable to verify saved preferences'
           });
-          await persistLocalPreferences(get());
-        } else if (get().selectedLanguages.length > 0) {
-          // Push local preferences to backend
-          await get().savePreferences();
+        } finally {
+          set({ isCheckingPreferences: false });
         }
-      } catch (err) {
-        console.warn('[useRecommendationStore] getUserPreferences error:', err);
-      }
 
-      // Fetch initial feed and base catalogue in parallel
-      await Promise.all([get().fetchFeed(), get().fetchBaseFeed()]);
-    } catch (e) {
-      console.warn('[useRecommendationStore] initialize failed:', e);
-    }
+        // Fetch initial feed and base catalogue in parallel
+        await Promise.all([get().fetchFeed(), get().fetchBaseFeed()]);
+      } catch (e) {
+        console.warn('[useRecommendationStore] initialize failed:', e);
+        set({ isCheckingPreferences: false });
+      } finally {
+        inFlightMobileInitialize = null;
+      }
+    };
+
+    inFlightMobileInitialize = runInit();
+    return inFlightMobileInitialize;
   },
 
   resetForGuest: async () => {
@@ -364,6 +423,12 @@ export const useRecommendationStore = create<RecommendationState>((set, get) => 
     await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
     set({ hasCompletedOnboarding: true });
     await persistLocalPreferences(get());
+    try {
+      const token = await AsyncStorage.getItem('syncwave_auth_token');
+      if (token) {
+        await recommendationApi.updateUserPreferences({ hasCompletedOnboarding: true });
+      }
+    } catch {}
     await Promise.all([get().fetchFeed(), get().fetchBaseFeed()]);
     import('./usePlayerStore').then(m => m.usePlayerStore.getState().pruneQueueByLanguage?.()).catch(() => {});
   },

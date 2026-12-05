@@ -17,6 +17,7 @@ import {
   KNOWN_TRACK_VIDEO_MAP
 } from '../search/indianCinema.helper';
 import { SupabaseHistoryService } from '../history/supabaseHistory.service';
+import { SupabasePreferencesService } from '../preferences/supabasePreferences.service';
 import { UnifiedTrack, MovieSoundtrack } from '../search/searchAggregator.service';
 import { ARTISTS_CATALOG, queryArtistsCatalog, ArtistItem } from './artistCatalog.data';
 import { CanonicalArtistService, CanonicalArtist, PaginatedArtistsResponse } from './canonicalArtist.service';
@@ -1077,6 +1078,10 @@ export class RecommendationEngineService {
     userId: string,
     context?: { timeOfDay?: string; languageOverride?: string; languages?: string[]; refreshSeed?: string }
   ): Promise<PersonalizedFeedResponse> {
+    const isGuest = !userId || userId === 'guest_default_user' || userId.startsWith('guest_');
+    if (!isGuest && !syncStore.hasUserPreferences(userId)) {
+      await SupabasePreferencesService.getUserPreferences(userId).catch(() => {});
+    }
     const preferences: UserMusicPreference = syncStore.getUserPreferences(userId);
     const listeningEvents = preferences.historyEnabled
       ? await SupabaseHistoryService.getUserListeningEvents(userId, 100)
@@ -1085,7 +1090,6 @@ export class RecommendationEngineService {
     const userPlaylists = syncStore.getUserPlaylists(userId);
     const playlistSongIds = new Set<string>(userPlaylists.flatMap((p) => p.songIds));
     const seed = context?.refreshSeed || '';
-    const isGuest = userId === 'guest_default_user';
 
     // Collect signals from user feedback & user library removals (user-isolated)
     const userRemovedLibrarySet = !isGuest ? syncStore.getUserRemovedLibrarySongs(userId) : new Set<string>();

@@ -133,15 +133,29 @@ CREATE TABLE IF NOT EXISTS user_settings (
 -- User Music Personalization & Preferences
 CREATE TABLE IF NOT EXISTS user_music_preferences (
     user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    preferred_languages TEXT[] DEFAULT ARRAY['Tamil', 'Telugu', 'Hindi'],
+    preferred_languages TEXT[] DEFAULT ARRAY[]::TEXT[],
     favourite_artists TEXT[] DEFAULT ARRAY[]::TEXT[],
+    selected_artists TEXT[] DEFAULT ARRAY[]::TEXT[],
     favourite_genres TEXT[] DEFAULT ARRAY[]::TEXT[],
     favourite_composers TEXT[] DEFAULT ARRAY[]::TEXT[],
+    selected_music_directors TEXT[] DEFAULT ARRAY[]::TEXT[],
+    favourite_singers TEXT[] DEFAULT ARRAY[]::TEXT[],
     favourite_movies TEXT[] DEFAULT ARRAY[]::TEXT[],
+    preferred_moods TEXT[] DEFAULT ARRAY[]::TEXT[],
+    onboarding_completed BOOLEAN DEFAULT FALSE,
     personalization_enabled BOOLEAN DEFAULT TRUE,
     history_enabled BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Safe idempotent migration for existing deployments
+ALTER TABLE user_music_preferences ADD COLUMN IF NOT EXISTS selected_artists TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE user_music_preferences ADD COLUMN IF NOT EXISTS selected_music_directors TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE user_music_preferences ADD COLUMN IF NOT EXISTS favourite_singers TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE user_music_preferences ADD COLUMN IF NOT EXISTS preferred_moods TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE user_music_preferences ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN DEFAULT FALSE;
+ALTER TABLE user_music_preferences ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 
 -- Listening Events for Multi-Signal Recommendation Learning
 CREATE TABLE IF NOT EXISTS listening_events (

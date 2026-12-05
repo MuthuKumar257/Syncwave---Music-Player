@@ -261,7 +261,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
   };
 
   // Skip
-  const handleSkip = () => {
+  const handleSkip = async () => {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('syncwave_token') : null;
+    if (token) {
+      await updatePreferences({ hasCompletedOnboarding: true });
+    }
     setOnboardingCompleted(true);
     handleClose();
   };

@@ -4,6 +4,7 @@ import { optionalAuth, AuthenticatedRequest } from '../middleware/auth';
 import { RecommendationEngineService, SmartPlaylistRequest } from '../services/recommendation/recommendationEngine.service';
 import { syncStore } from '../db/store';
 import { SupabaseHistoryService } from '../services/history/supabaseHistory.service';
+import { SupabasePreferencesService } from '../services/preferences/supabasePreferences.service';
 
 const preferencesUpdateSchema = z
   .object({
@@ -813,22 +814,51 @@ router.post('/listening-events', optionalAuth, async (req: Request, res: Respons
  * GET /api/users/me/preferences
  * Retrieve authenticated user's music preferences & preferred languages
  */
-router.get('/users/me/preferences', optionalAuth, (req: Request, res: Response): void => {
-  const userId = getUserId(req);
-  const preferences = syncStore.getUserPreferences(userId);
+router.get('/users/me/preferences', optionalAuth, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userId = getUserId(req);
+    const result = await SupabasePreferencesService.getUserPreferences(userId);
+    if (result.transientError && !result.preferences) {
+      res.status(503).json({
+        success: false,
+        message: 'Preferences temporarily unavailable. Please retry.',
+        transientError: true
+      });
+      return;
+    }
 
-  res.json({
-    success: true,
-    preferences,
-    data: preferences
-  });
+    const preferences = result.preferences || syncStore.getUserPreferences(userId);
+    const onboardingCompleted = Boolean(
+      preferences.hasCompletedOnboarding ||
+        preferences.onboardingCompleted ||
+        (preferences.preferredLanguages && preferences.preferredLanguages.length > 0)
+    );
+
+    res.json({
+      success: true,
+      preferences: {
+        ...preferences,
+        hasCompletedOnboarding: onboardingCompleted,
+        onboardingCompleted
+      },
+      onboardingCompleted,
+      source: result.source,
+      data: preferences
+    });
+  } catch (err: any) {
+    res.status(503).json({
+      success: false,
+      message: err?.message || 'Failed to fetch user preferences',
+      transientError: true
+    });
+  }
 });
 
 /**
  * PUT /api/users/me/preferences
  * Update preferred languages, favourite artists, genres, or personalization toggles
  */
-router.put('/users/me/preferences', optionalAuth, (req: Request, res: Response): void => {
+router.put('/users/me/preferences', optionalAuth, async (req: Request, res: Response): Promise<void> => {
   const parsed = preferencesUpdateSchema.safeParse(req.body || {});
   if (!parsed.success) {
     res.status(400).json({
@@ -839,25 +869,46 @@ router.put('/users/me/preferences', optionalAuth, (req: Request, res: Response):
     return;
   }
 
-  const userId = getUserId(req);
-  const data = { ...parsed.data };
-  if (data.favouriteDirectors && !data.favouriteComposers) {
-    data.favouriteComposers = data.favouriteDirectors;
-  }
-  if (data.preferredGenres && !data.favouriteGenres) {
-    data.favouriteGenres = data.preferredGenres;
-  }
-  if (data.onboardingCompleted !== undefined && data.hasCompletedOnboarding === undefined) {
-    data.hasCompletedOnboarding = data.onboardingCompleted;
-  }
-  const updated = syncStore.updateUserPreferences(userId, data);
-  RecommendationEngineService.invalidateUserCache(userId);
+  try {
+    const userId = getUserId(req);
+    const data = { ...parsed.data };
+    if (data.favouriteDirectors && !data.favouriteComposers) {
+      data.favouriteComposers = data.favouriteDirectors;
+    }
+    if (data.preferredGenres && !data.favouriteGenres) {
+      data.favouriteGenres = data.preferredGenres;
+    }
+    if (data.onboardingCompleted !== undefined && data.hasCompletedOnboarding === undefined) {
+      data.hasCompletedOnboarding = data.onboardingCompleted;
+    }
 
-  res.json({
-    success: true,
-    preferences: updated,
-    data: updated
-  });
+    const { preferences: updated, storedInSupabase } =
+      await SupabasePreferencesService.upsertUserPreferences(userId, data);
+    RecommendationEngineService.invalidateUserCache(userId);
+
+    const onboardingCompleted = Boolean(
+      updated.hasCompletedOnboarding ||
+        updated.onboardingCompleted ||
+        (updated.preferredLanguages && updated.preferredLanguages.length > 0)
+    );
+
+    res.json({
+      success: true,
+      storedInSupabase,
+      onboardingCompleted,
+      preferences: {
+        ...updated,
+        hasCompletedOnboarding: onboardingCompleted,
+        onboardingCompleted
+      },
+      data: updated
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      message: err?.message || 'Failed to save user preferences'
+    });
+  }
 });
 
 /**
@@ -867,7 +918,7 @@ router.put('/users/me/preferences', optionalAuth, (req: Request, res: Response):
 router.post('/users/me/preferences/reset', optionalAuth, async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = getUserId(req);
-    const reset = syncStore.resetUserPreferences(userId);
+    const reset = await SupabasePreferencesService.resetUserPreferences(userId);
     await SupabaseHistoryService.clearUserHistory(userId);
     RecommendationEngineService.invalidateUserCache(userId);
 

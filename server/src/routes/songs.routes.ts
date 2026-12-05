@@ -4,6 +4,7 @@ import { syncStore, SongMetadata } from '../db/store';
 import { requireAuth, optionalAuth, AuthenticatedRequest } from '../middleware/auth';
 import { RecommendationEngineService } from '../services/recommendation/recommendationEngine.service';
 import { SupabaseLibraryService } from '../services/library/supabaseLibrary.service';
+import { SupabasePreferencesService } from '../services/preferences/supabasePreferences.service';
 import {
   normalizeLanguageList,
   isSongLanguageEligible
@@ -99,6 +100,9 @@ router.get('/', optionalAuth, async (req: Request, res: Response): Promise<void>
   } else if (req.headers['x-user-languages']) {
     activeLanguages = normalizeLanguageList((req.headers['x-user-languages'] as string).split(',').map((l) => l.trim()));
   } else if (userId) {
+    if (!syncStore.hasUserPreferences(userId)) {
+      await SupabasePreferencesService.getUserPreferences(userId).catch(() => {});
+    }
     const prefs = syncStore.getUserPreferences(userId);
     if (prefs.preferredLanguages && prefs.preferredLanguages.length > 0) {
       activeLanguages = normalizeLanguageList(prefs.preferredLanguages);
@@ -189,6 +193,9 @@ const handleHomeBaseFeed = async (req: Request, res: Response): Promise<void> =>
   } else if (req.headers['x-user-languages']) {
     activeLanguages = normalizeLanguageList((req.headers['x-user-languages'] as string).split(',').map((l) => l.trim()));
   } else if (userId) {
+    if (!syncStore.hasUserPreferences(userId)) {
+      await SupabasePreferencesService.getUserPreferences(userId).catch(() => {});
+    }
     const prefs = syncStore.getUserPreferences(userId);
     if (prefs.preferredLanguages && prefs.preferredLanguages.length > 0) {
       activeLanguages = normalizeLanguageList(prefs.preferredLanguages);

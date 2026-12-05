@@ -133,6 +133,9 @@ export const HomeScreen: React.FC = () => {
     baseCatalogue,
     isLoadingFeed,
     isLoadingBase,
+    isCheckingPreferences,
+    preferencesError,
+    hasCompletedOnboarding,
     feedError,
     baseError,
     selectedLanguages,
@@ -434,8 +437,8 @@ export const HomeScreen: React.FC = () => {
           </View>
         ) : null}
 
-        {/* Language Selection Prompt if 0 languages are selected */}
-        {(feed?.requiresLanguageSelection || (isAuthenticated && selectedLanguages.length === 0)) ? (
+        {/* Language Selection Prompt ONLY for authenticated users genuinely missing completed onboarding */}
+        {(isAuthenticated && !isCheckingPreferences && !preferencesError && !hasCompletedOnboarding && (feed?.requiresLanguageSelection || selectedLanguages.length === 0)) ? (
           <View style={styles.languagePromptContainer}>
             <Text style={styles.languagePromptTitle}>Select Your Preferred Languages</Text>
             <Text style={styles.languagePromptSubtitle}>

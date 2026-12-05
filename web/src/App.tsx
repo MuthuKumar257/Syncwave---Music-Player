@@ -50,6 +50,9 @@ export const App: React.FC = () => {
     // Mount & initialize the singleton persistent HTMLAudioElement outside React route tree
     webAudioPlayer.getAudioElement();
 
+    if (useAuthStore.getState().token) {
+      void useAuthStore.getState().syncWithCloud();
+    }
     loadLibrary();
     initScheduler();
     void restorePlaybackSession();

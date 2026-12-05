@@ -125,8 +125,10 @@ export interface UserMusicPreference {
   preferredMoods?: string[];
   preferenceVersion?: number;
   hasCompletedOnboarding?: boolean;
+  onboardingCompleted?: boolean;
   personalizationEnabled: boolean;
   historyEnabled: boolean;
+  createdAt?: string;
   updatedAt: string;
 }
 
@@ -1020,6 +1022,10 @@ class InMemorySyncStore {
   }
 
   // User Music Preferences & Recommendations
+  hasUserPreferences(userId: string): boolean {
+    return this.userPreferences.has(userId);
+  }
+
   getUserPreferences(userId: string): UserMusicPreference {
     let pref = this.userPreferences.get(userId);
     if (!pref) {
@@ -1033,13 +1039,30 @@ class InMemorySyncStore {
         favouriteMovies: [],
         preferredMoods: [],
         hasCompletedOnboarding: false,
+        onboardingCompleted: false,
         personalizationEnabled: true,
         historyEnabled: true,
+        createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
       this.userPreferences.set(userId, pref);
     }
     return pref;
+  }
+
+  hydrateUserPreferences(userId: string, pref: UserMusicPreference): UserMusicPreference {
+    const normalized: UserMusicPreference = {
+      ...pref,
+      userId,
+      hasCompletedOnboarding: Boolean(
+        pref.hasCompletedOnboarding ?? pref.onboardingCompleted ?? pref.preferredLanguages.length > 0
+      ),
+      onboardingCompleted: Boolean(
+        pref.onboardingCompleted ?? pref.hasCompletedOnboarding ?? pref.preferredLanguages.length > 0
+      )
+    };
+    this.userPreferences.set(userId, normalized);
+    return normalized;
   }
 
   getUserStateVersion(userId: string): number {
@@ -1058,6 +1081,10 @@ class InMemorySyncStore {
     const hasLangs = updates.preferredLanguages !== undefined
       ? updates.preferredLanguages.length > 0
       : current.preferredLanguages.length > 0;
+    const completedFlag =
+      updates.hasCompletedOnboarding ??
+      updates.onboardingCompleted ??
+      (hasLangs || current.hasCompletedOnboarding || false);
     const updated: UserMusicPreference = {
       ...current,
       ...updates,
@@ -1068,8 +1095,10 @@ class InMemorySyncStore {
       favouriteSingers: updates.favouriteSingers ?? current.favouriteSingers,
       favouriteMovies: updates.favouriteMovies ?? current.favouriteMovies,
       preferredMoods: updates.preferredMoods ?? current.preferredMoods ?? [],
-      hasCompletedOnboarding: updates.hasCompletedOnboarding ?? (hasLangs || current.hasCompletedOnboarding || false),
+      hasCompletedOnboarding: completedFlag,
+      onboardingCompleted: completedFlag,
       preferenceVersion: nextVersion,
+      createdAt: current.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
     this.userPreferences.set(userId, updated);

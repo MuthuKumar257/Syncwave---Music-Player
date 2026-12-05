@@ -116,9 +116,15 @@ function saveSession(set: any, data: { token: string; user: UserProfile; setting
     settings: data.settings || safeParseStoredSettings(),
     isAuthenticated: true
   });
-  // Live synchronization of user-isolated preferences and personalized feed
-  useRecommendationStore.getState().fetchPreferences();
-  useRecommendationStore.getState().fetchFeed();
+  // Restore preferences BEFORE fetching recommendations to prevent onboarding race
+  useRecommendationStore
+    .getState()
+    .fetchPreferences({ force: true })
+    .then(() => {
+      void useRecommendationStore.getState().fetchFeed(undefined, { force: true });
+      void useRecommendationStore.getState().fetchBaseFeed();
+    })
+    .catch(() => {});
   useAnalyticsStore.getState().fetchStats(true).catch(() => {});
 }
 

@@ -145,8 +145,8 @@ export const LoginScreen: React.FC = () => {
       return;
     }
 
-    const { hasCompletedOnboarding } = useRecommendationStore.getState();
-    if (!hasCompletedOnboarding) {
+    const { hasCompletedOnboarding, preferencesError } = useRecommendationStore.getState();
+    if (!hasCompletedOnboarding && !preferencesError) {
       navigation.navigate('LanguageSelection');
     } else if (navigation.canGoBack()) {
       navigation.goBack();
@@ -177,8 +177,8 @@ export const LoginScreen: React.FC = () => {
       return;
     }
 
-    const { hasCompletedOnboarding: onboarded } = useRecommendationStore.getState();
-    if (!onboarded) {
+    const { hasCompletedOnboarding: onboarded, preferencesError: prefErr } = useRecommendationStore.getState();
+    if (!onboarded && !prefErr) {
       navigation.navigate('LanguageSelection');
     } else if (navigation.canGoBack()) {
       navigation.goBack();

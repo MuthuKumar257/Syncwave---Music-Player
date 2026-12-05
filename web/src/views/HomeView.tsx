@@ -14,6 +14,7 @@ import {
   MoreVertical
 } from 'lucide-react';
 import { usePlayerStore } from '../store/usePlayerStore';
+import { useAuthStore } from '../store/useAuthStore';
 import { useRecommendationStore } from '../store/useRecommendationStore';
 import { RecommendationCard } from '../components/recommendations/RecommendationCard';
 import { SongContextMenu } from '../components/common/SongContextMenu';
@@ -55,6 +56,7 @@ const MAX_PULL_PX = 112;
 
 export const HomeView: React.FC = () => {
   const { setQueue, currentSong, isPlaying } = usePlayerStore();
+  const { isAuthenticated } = useAuthStore();
   const {
     feed,
     baseSections,
@@ -63,6 +65,9 @@ export const HomeView: React.FC = () => {
     isLoading,
     isLoadingBase,
     isRefreshing,
+    isCheckingPreferences,
+    preferencesLoadFailed,
+    hasCompletedOnboarding,
     feedError,
     baseError,
     sectionErrors,
@@ -88,9 +93,10 @@ export const HomeView: React.FC = () => {
   const dragStartYRef = useRef<number | null>(null);
 
   useEffect(() => {
-    fetchPreferences();
-    fetchFeed();
-    fetchBaseFeed();
+    void fetchPreferences().then(() => {
+      void fetchFeed();
+      void fetchBaseFeed();
+    });
   }, [fetchPreferences, fetchFeed, fetchBaseFeed]);
 
   const filterVisible = useCallback(
@@ -352,8 +358,12 @@ export const HomeView: React.FC = () => {
         </div>
       )}
 
-      {/* Prompt to select languages if 0 languages are selected */}
-      {(feed?.requiresLanguageSelection || (preferences && preferences.preferredLanguages?.length === 0)) && (
+      {/* Prompt to select languages ONLY if authenticated new user with 0 languages after preference check succeeds */}
+      {isAuthenticated &&
+        !isCheckingPreferences &&
+        !preferencesLoadFailed &&
+        !hasCompletedOnboarding &&
+        (feed?.requiresLanguageSelection || (preferences && preferences.preferredLanguages?.length === 0)) && (
         <div data-testid="language-selection-prompt" className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 rounded-card bg-surface border border-accent/40 shadow-lg">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-accent">
