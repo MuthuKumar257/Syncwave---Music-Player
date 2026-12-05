@@ -9,6 +9,7 @@ import { YouTubeAudioEngine } from './components/player/YouTubeAudioEngine';
 import { DevicePickerModal } from './components/player/DevicePickerModal';
 import { HomeView } from './views/HomeView';
 import { LibraryView } from './views/LibraryView';
+import { PlaylistsView } from './views/PlaylistsView';
 import { PlaylistDetailView } from './views/PlaylistDetailView';
 import { SchedulerView } from './views/SchedulerView';
 import { DiscoverView } from './views/DiscoverView';
@@ -170,11 +171,13 @@ export const App: React.FC = () => {
             <Route path="/" element={<HomeView />} />
             <Route path="/discover" element={<DiscoverView />} />
             <Route path="/library" element={<LibraryView />} />
+            <Route path="/playlists" element={<PlaylistsView />} />
             <Route path="/scheduler" element={<SchedulerView />} />
             <Route path="/profile" element={<ProfileView />} />
             <Route path="/settings" element={<Navigate to="/profile?tab=settings" replace />} />
             <Route path="/song/:songId" element={<SongPreviewView />} />
             <Route path="/artist/:artistId" element={<DiscoverView />} />
+            <Route path="/playlists/:playlistId" element={<PlaylistDetailView />} />
             <Route path="/playlist/:playlistId" element={<PlaylistDetailView />} />
             <Route path="/login" element={<LoginView />} />
             <Route path="/signup" element={<SignUpView />} />

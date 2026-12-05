@@ -23,10 +23,12 @@ export const linking: LinkingOptions<RootStackParamList> = {
           playlistId: (id: string) => decodeURIComponent(id)
         }
       },
+      Playlists: 'playlists',
       MainTabs: {
         screens: {
           HomeTab: 'home',
           DiscoverTab: 'discover',
+          PlaylistsTab: 'playlists',
           SearchTab: {
             path: 'artist/:artistId'
           },

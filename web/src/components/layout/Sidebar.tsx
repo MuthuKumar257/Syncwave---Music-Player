@@ -1,6 +1,6 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
-import { Home, Compass, Library, Calendar, Music, Disc3, User, LogIn, MonitorSpeaker } from 'lucide-react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { Home, Compass, Library, Calendar, Music, Disc3, User, LogIn, MonitorSpeaker, ListMusic } from 'lucide-react';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { usePlaybackSessionStore } from '../../store/usePlaybackSessionStore';
@@ -79,6 +79,11 @@ const SidebarAccountCard: React.FC = () => {
 
 export const Sidebar: React.FC = () => {
   const { playlists } = useLibraryStore();
+  const location = useLocation();
+  const isPlaylistsAreaActive =
+    location.pathname === '/playlists' ||
+    location.pathname.startsWith('/playlists/') ||
+    location.pathname.startsWith('/playlist/');
 
   const navItems = [
     { label: 'Home', icon: Home, path: '/' },
@@ -128,19 +133,37 @@ export const Sidebar: React.FC = () => {
         })}
       </nav>
 
-      {/* Playlists Section */}
-      <div className="mt-6 mb-2 px-3 flex items-center justify-between text-xs font-normal text-text-muted">
-        <span>Playlists</span>
-        <span className="tabular-nums text-text-muted">{playlists.length}</span>
-      </div>
+      {/* Playlists Section (Fully Clickable Dedicated Route + Active Highlight) */}
+      <NavLink
+        to="/playlists"
+        className={({ isActive }) =>
+          `mt-5 mb-2 flex items-center justify-between px-3 py-2 rounded-control text-sm transition-colors duration-150 ${
+            isActive || isPlaylistsAreaActive
+              ? 'bg-surface-elevated text-text-primary font-medium border border-hairline shadow-subtle'
+              : 'text-text-secondary hover:text-text-primary hover:bg-surface'
+          }`
+        }
+      >
+        <span className="flex items-center gap-3 min-w-0">
+          <ListMusic className="w-4 h-4 shrink-0 text-text-muted" />
+          <span>Playlists</span>
+        </span>
+        <span className="tabular-nums text-xs text-text-muted">{playlists.length}</span>
+      </NavLink>
 
       {/* Playlists Quick List */}
       <div className="flex-1 overflow-y-auto space-y-0.5 pr-1">
         {playlists.map((pl) => (
           <NavLink
             key={pl.id}
-            to={`/library?tab=playlists&id=${pl.id}`}
-            className="flex items-center gap-2.5 px-3 py-1.5 rounded-control text-sm text-text-secondary hover:text-text-primary hover:bg-surface truncate transition-colors"
+            to={`/playlist/${encodeURIComponent(pl.id)}`}
+            className={({ isActive }) =>
+              `flex items-center gap-2.5 px-3 py-1.5 rounded-control text-sm truncate transition-colors ${
+                isActive
+                  ? 'bg-surface-elevated text-accent font-medium border border-hairline'
+                  : 'text-text-secondary hover:text-text-primary hover:bg-surface'
+              }`
+            }
           >
             <Music className="w-3.5 h-3.5 text-text-muted shrink-0" />
             <span className="truncate">{pl.name}</span>

@@ -10,6 +10,7 @@ import { QueueScreen } from '../screens/player/QueueScreen';
 import { MovieDetailScreen } from '../screens/details/MovieDetailScreen';
 import { SongDetailScreen } from '../screens/details/SongDetailScreen';
 import { PlaylistDetailScreen } from '../screens/details/PlaylistDetailScreen';
+import { PlaylistsScreen } from '../screens/playlists/PlaylistsScreen';
 import { SchedulerScreen } from '../screens/scheduler/SchedulerScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { DownloadsScreen } from '../screens/downloads/DownloadsScreen';
@@ -103,6 +104,7 @@ export const RootNavigator: React.FC = () => {
       <Stack.Screen name="MovieDetail" component={MovieDetailScreen} />
       <Stack.Screen name="SongDetail" component={SongDetailScreen} />
       <Stack.Screen name="PlaylistDetail" component={PlaylistDetailScreen} />
+      <Stack.Screen name="Playlists" component={PlaylistsScreen} />
       <Stack.Screen name="Scheduler" component={SchedulerScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} />
       <Stack.Screen name="Downloads" component={DownloadsScreen} />

@@ -9,6 +9,7 @@ export type RootStackParamList = {
   MovieDetail: { movie: MovieSoundtrack };
   SongDetail: { songId: string; autoPlay?: boolean };
   PlaylistDetail: { playlistId: string };
+  Playlists: undefined;
   Scheduler: undefined;
   Settings: undefined;
   Downloads: undefined;
@@ -19,6 +20,7 @@ export type RootStackParamList = {
 export type MainTabParamList = {
   HomeTab: undefined;
   DiscoverTab: undefined;
+  PlaylistsTab: undefined;
   LibraryTab: undefined;
   SchedulerTab: undefined;
   ProfileTab: undefined;

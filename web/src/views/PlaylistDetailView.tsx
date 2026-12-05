@@ -470,7 +470,7 @@ export const PlaylistDetailView: React.FC = () => {
     try {
       await deletePlaylist(playlist.id);
       setIsDeleteConfirmOpen(false);
-      navigate('/library');
+      navigate('/playlists');
     } catch (err: any) {
       setIsDeleting(false);
       showStatus('error', err?.message || 'Failed to delete playlist');
@@ -499,10 +499,10 @@ export const PlaylistDetailView: React.FC = () => {
           </p>
         </div>
         <button
-          onClick={() => navigate('/library')}
+          onClick={() => navigate('/playlists')}
           className="px-4 py-2 rounded-control bg-primary text-primary-dark text-xs font-medium hover:brightness-110 transition"
         >
-          Back to Library
+          Back to Playlists
         </button>
       </div>
     );
@@ -514,11 +514,11 @@ export const PlaylistDetailView: React.FC = () => {
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
-          onClick={() => navigate('/library')}
+          onClick={() => navigate('/playlists')}
           className="inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-text-primary transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Library</span>
+          <span>Back to Playlists</span>
         </button>
 
         {isRemoveMode && (

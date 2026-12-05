@@ -7,6 +7,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { MainTabParamList, RootStackParamList } from './types';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { SearchScreen } from '../screens/search/SearchScreen';
+import { PlaylistsScreen } from '../screens/playlists/PlaylistsScreen';
 import { LibraryScreen } from '../screens/library/LibraryScreen';
 import { SchedulerScreen } from '../screens/scheduler/SchedulerScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
@@ -23,6 +24,7 @@ const VISIBLE_TABS: Array<{
 }> = [
   { name: 'HomeTab', label: 'Home', iconComponent: HomeIcon },
   { name: 'DiscoverTab', label: 'Discover', iconComponent: DiscoverIcon },
+  { name: 'PlaylistsTab', label: 'Playlists', iconComponent: LibraryIcon },
   { name: 'LibraryTab', label: 'Library', iconComponent: LibraryIcon },
   { name: 'SchedulerTab', label: 'Scheduler', iconComponent: SchedulerIcon },
   { name: 'ProfileTab', label: 'Profile', iconComponent: ProfileIcon }
@@ -112,6 +114,7 @@ export const MainTabNavigator: React.FC = () => {
     >
       <Tab.Screen name="HomeTab" component={HomeScreen} />
       <Tab.Screen name="DiscoverTab" component={SearchScreen} />
+      <Tab.Screen name="PlaylistsTab" component={PlaylistsScreen} />
       <Tab.Screen name="LibraryTab" component={LibraryScreen} />
       <Tab.Screen name="SchedulerTab" component={SchedulerScreen} />
       <Tab.Screen name="ProfileTab" component={ProfileScreen} />

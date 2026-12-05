@@ -935,6 +935,11 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.status === 404) {
+        await localDb.deletePlaylist(playlistId);
+        set((state) => ({
+          playlists: state.playlists.filter((p) => p.id !== playlistId),
+          playlistError: null
+        }));
         return null;
       }
       if (!res.ok) {
