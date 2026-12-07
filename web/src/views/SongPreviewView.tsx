@@ -284,18 +284,10 @@ export const SongPreviewView: React.FC = () => {
   };
 
   const handleOpenInApp = () => {
-    // Attempt custom URI scheme
-    window.location.href = appDeepLinkUri;
-    // Fallback: If not handled after 2 seconds, redirect to Play Store / App Store
-    setTimeout(() => {
-      const isAndroid = /android/i.test(navigator.userAgent);
-      const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-      if (isAndroid) {
-        window.location.href = 'https://play.google.com/store/apps/details?id=com.syncwave.music';
-      } else if (isIOS) {
-        window.location.href = 'https://apps.apple.com/app/syncwave-music/id123456789';
-      }
-    }, 2000);
+    showToast('Playing natively inside SyncWave — no external app redirect needed.');
+    if (!isThisSongPlaying && track) {
+      handlePlayOnWeb();
+    }
   };
 
   const formatDuration = (ms: number): string => {
@@ -328,7 +320,7 @@ export const SongPreviewView: React.FC = () => {
         </p>
         <button
           onClick={() => navigate('/')}
-          className="px-6 py-2.5 bg-accent text-black font-semibold rounded-full hover:brightness-110 transition-all flex items-center gap-2"
+          className="px-6 py-2.5 bg-accent text-accent-contrast font-semibold rounded-full hover:brightness-110 transition-all flex items-center gap-2"
         >
           <ArrowLeft className="w-4 h-4" /> Browse Trending Music
         </button>
@@ -340,7 +332,7 @@ export const SongPreviewView: React.FC = () => {
     <div className="flex-1 overflow-y-auto bg-background text-text pb-28">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 bg-accent text-black px-4 py-2 rounded-full font-medium text-xs shadow-xl flex items-center gap-2 animate-bounce">
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 bg-accent text-accent-contrast px-4 py-2 rounded-full font-medium text-xs shadow-xl flex items-center gap-2 animate-bounce">
           <Check className="w-4 h-4" /> {toastMessage}
         </div>
       )}
@@ -349,7 +341,7 @@ export const SongPreviewView: React.FC = () => {
       <div className="bg-gradient-to-r from-surface-elevated via-surface-hover to-surface-elevated border-b border-hairline px-4 py-3 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-accent flex items-center justify-center shadow-md flex-shrink-0">
-            <Radio className="w-5 h-5 text-black" />
+            <Radio className="w-5 h-5 text-accent-contrast" />
           </div>
           <div className="min-w-0">
             <p className="text-xs font-bold text-text-primary leading-tight">Listen on SyncWave App</p>
@@ -360,7 +352,7 @@ export const SongPreviewView: React.FC = () => {
         </div>
         <button
           onClick={handleOpenInApp}
-          className="flex-shrink-0 px-3.5 py-1.5 bg-accent text-black text-xs font-bold rounded-full hover:brightness-110 transition-transform active:scale-95 flex items-center gap-1.5"
+          className="flex-shrink-0 px-3.5 py-1.5 bg-accent text-accent-contrast text-xs font-bold rounded-full hover:brightness-110 transition-transform active:scale-95 flex items-center gap-1.5"
         >
           <Smartphone className="w-3.5 h-3.5" /> Open in App
         </button>
@@ -398,7 +390,7 @@ export const SongPreviewView: React.FC = () => {
               className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
               aria-label="Play on Web"
             >
-              <div className="w-14 h-14 rounded-full bg-accent flex items-center justify-center text-black shadow-lg">
+              <div className="w-14 h-14 rounded-full bg-accent flex items-center justify-center text-accent-contrast shadow-lg">
                 {isThisSongPlaying ? (
                   <Pause className="w-6 h-6 fill-black" />
                 ) : (
@@ -441,7 +433,7 @@ export const SongPreviewView: React.FC = () => {
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 mb-5 relative">
               <button
                 onClick={handlePlayOnWeb}
-                className="px-5 py-2.5 bg-accent text-black font-semibold rounded-control hover:brightness-110 transition shadow-subtle flex items-center gap-2 tap-press"
+                className="px-5 py-2.5 bg-accent text-accent-contrast font-semibold rounded-control hover:brightness-110 transition shadow-subtle flex items-center gap-2 tap-press"
               >
                 {isThisSongPlaying ? (
                   <>
@@ -468,7 +460,7 @@ export const SongPreviewView: React.FC = () => {
                   onClick={() => setIsMenuOpen((prev) => !prev)}
                   className={`p-2.5 rounded-control border border-hairline transition flex items-center justify-center tap-press ${
                     isMenuOpen
-                      ? 'bg-accent text-black border-accent'
+                      ? 'bg-accent text-accent-contrast border-accent'
                       : 'bg-surface-elevated text-text-secondary hover:text-text-primary hover:bg-surface-hover'
                   }`}
                   aria-label="Song options"
@@ -484,15 +476,15 @@ export const SongPreviewView: React.FC = () => {
                   <>
                     {/* Mobile Backdrop */}
                     <div
-                      className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] md:hidden"
+                      className="fixed inset-0 z-40 lg-modal-scrim md:hidden"
                       onClick={() => setIsMenuOpen(false)}
                     />
                     <div
-                      className="absolute left-1/2 -translate-x-1/2 md:left-0 md:translate-x-0 top-full mt-2 z-50 w-64 max-w-[calc(100vw-32px)] bg-[#18181b] border border-hairline/80 rounded-2xl shadow-2xl p-1.5 space-y-1 text-left select-none animate-in fade-in zoom-in-95 duration-100"
+                      className="absolute left-1/2 -translate-x-1/2 md:left-0 md:translate-x-0 top-full mt-2 z-50 w-64 max-w-[calc(100vw-32px)] lg-menu rounded-2xl p-1.5 space-y-1 text-left select-none animate-in fade-in zoom-in-95 duration-100"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {/* Song Preview Header in Menu */}
-                      <div className="flex items-center gap-2.5 p-2 rounded-xl bg-white/[0.04] border border-white/5 mb-1">
+                      <div className="flex items-center gap-2.5 p-2 rounded-xl lg-card mb-1">
                         <div className="w-8 h-8 rounded-lg overflow-hidden bg-surface-elevated shrink-0 border border-hairline">
                           <img
                             src={
@@ -513,7 +505,7 @@ export const SongPreviewView: React.FC = () => {
                       <button
                         type="button"
                         onClick={handlePlayNow}
-                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium lg-menu-item group"
                       >
                         <Play className="w-4 h-4 text-accent shrink-0 fill-accent" />
                         <span className="truncate">Play Now</span>
@@ -523,9 +515,9 @@ export const SongPreviewView: React.FC = () => {
                       <button
                         type="button"
                         onClick={handlePlayNext}
-                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium lg-menu-item group"
                       >
-                        <ListPlus className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+                        <ListPlus className="w-4 h-4 text-text-secondary group-hover:text-text-primary shrink-0" />
                         <span className="truncate">Play Next</span>
                       </button>
 
@@ -533,9 +525,9 @@ export const SongPreviewView: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleAddToQueue}
-                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium lg-menu-item group"
                       >
-                        <ListEnd className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+                        <ListEnd className="w-4 h-4 text-text-secondary group-hover:text-text-primary shrink-0" />
                         <span className="truncate">Add to Queue</span>
                       </button>
 
@@ -543,11 +535,11 @@ export const SongPreviewView: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleToggleFavourite}
-                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium lg-menu-item group"
                       >
                         <Heart
                           className={`w-4 h-4 shrink-0 ${
-                            isFavourite ? 'text-accent fill-accent' : 'text-white/80 group-hover:text-white'
+                            isFavourite ? 'text-accent fill-accent' : 'text-text-secondary group-hover:text-text-primary'
                           }`}
                         />
                         <span className="truncate">
@@ -559,9 +551,9 @@ export const SongPreviewView: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleAddToPlaylist}
-                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium lg-menu-item group"
                       >
-                        <FolderPlus className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+                        <FolderPlus className="w-4 h-4 text-text-secondary group-hover:text-text-primary shrink-0" />
                         <span className="truncate">Add to Playlist</span>
                       </button>
 
@@ -570,14 +562,14 @@ export const SongPreviewView: React.FC = () => {
                         type="button"
                         onClick={handleDownload}
                         disabled={isDownloading}
-                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-text-primary hover:text-white hover:bg-white/10 transition-colors group disabled:opacity-50"
+                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium lg-menu-item group disabled:opacity-50"
                       >
                         {isDownloading ? (
                           <Loader2 className="w-4 h-4 text-accent animate-spin shrink-0" />
                         ) : isSongDownloaded ? (
-                          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <Check className="w-4 h-4 text-semantic-success shrink-0" />
                         ) : (
-                          <Download className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+                          <Download className="w-4 h-4 text-text-secondary group-hover:text-text-primary shrink-0" />
                         )}
                         <span className="truncate">
                           {isDownloading
@@ -592,9 +584,9 @@ export const SongPreviewView: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleShareSong}
-                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+                        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium lg-menu-item group"
                       >
-                        <Share2 className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+                        <Share2 className="w-4 h-4 text-text-secondary group-hover:text-text-primary shrink-0" />
                         <span className="truncate">Share Song</span>
                       </button>
                     </div>
@@ -605,7 +597,7 @@ export const SongPreviewView: React.FC = () => {
               {/* Quick Share Button */}
               <button
                 onClick={handleShare}
-                className="p-3 bg-surface-elevated text-text-secondary hover:text-text-primary border border-hairline rounded-full hover:bg-surface-hover transition-colors"
+                className="p-3 lg-btn-glass rounded-full"
                 title="Share this song"
               >
                 <Share2 className="w-5 h-5" />
@@ -620,7 +612,7 @@ export const SongPreviewView: React.FC = () => {
                   href="https://play.google.com/store/apps/details?id=com.syncwave.music"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3 py-1.5 bg-black/60 border border-hairline rounded-lg text-xs font-semibold text-text-secondary hover:text-white hover:border-hairlineLight transition-all flex items-center gap-1.5"
+                  className="px-3 py-1.5 lg-btn-glass rounded-lg text-xs font-semibold flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5 text-accent" /> Google Play
                 </a>
@@ -628,7 +620,7 @@ export const SongPreviewView: React.FC = () => {
                   href="https://apps.apple.com/app/syncwave-music/id123456789"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3 py-1.5 bg-black/60 border border-hairline rounded-lg text-xs font-semibold text-text-secondary hover:text-white hover:border-hairlineLight transition-all flex items-center gap-1.5"
+                  className="px-3 py-1.5 lg-btn-glass rounded-lg text-xs font-semibold flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5 text-accent" /> App Store
                 </a>

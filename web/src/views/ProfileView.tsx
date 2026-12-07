@@ -119,7 +119,7 @@ export const ProfileView: React.FC = () => {
   if (!isAuthenticated) {
     return (
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 flex items-center justify-center select-none min-h-[70vh] pb-20 md:pb-8">
-        <div className="max-w-md w-full p-8 rounded-card bg-surface border border-hairline text-center space-y-6">
+        <div className="max-w-md w-full p-8 rounded-card lg-panel text-center space-y-6">
           {/* 1. App Logo */}
           <div className="flex flex-col items-center justify-center space-y-3">
             <div className="w-14 h-14 rounded-panel bg-surface-elevated border border-hairline flex items-center justify-center shadow-subtle">
@@ -142,7 +142,7 @@ export const ProfileView: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/login')}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-control bg-accent text-black font-semibold hover:brightness-110 transition text-sm shadow-sm"
+              className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-control lg-btn-accent font-semibold text-sm"
               data-testid="guest-sign-in-button"
             >
               <LogIn className="w-4 h-4" />
@@ -151,7 +151,7 @@ export const ProfileView: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/signup')}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-control bg-surface-elevated hover:bg-surface-hover border border-hairline text-text-primary font-semibold transition text-sm"
+              className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-control lg-btn-glass font-semibold text-sm"
               data-testid="guest-sign-up-button"
             >
               <UserPlus className="w-4 h-4" />
@@ -207,7 +207,7 @@ export const ProfileView: React.FC = () => {
           {!isAuthenticated && (
             <button
               onClick={() => navigate('/login')}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent text-black hover:brightness-110 text-xs font-semibold transition"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent text-accent-contrast hover:brightness-110 text-xs font-semibold transition"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>Sign in</span>
@@ -329,7 +329,7 @@ export const ProfileView: React.FC = () => {
           </div>
           <button
             onClick={openOnboarding}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent/15 border border-accent/40 text-accent text-xs font-semibold hover:bg-accent hover:text-black transition self-start sm:self-auto"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent/15 border border-accent/40 text-accent text-xs font-semibold hover:bg-accent hover:text-accent-contrast transition self-start sm:self-auto"
           >
             <Sliders className="w-3.5 h-3.5" />
             <span>Customize Taste Profile</span>
@@ -809,7 +809,7 @@ export const ProfileView: React.FC = () => {
                   <div className="h-24 w-full flex items-end justify-center bg-surface-elevated rounded-control p-1">
                     <div
                       className={`w-full rounded-sm transition-all flex items-center justify-center text-[10px] font-mono font-semibold ${
-                        playCount > 0 ? 'bg-accent text-black' : 'bg-surface border border-hairline/40 text-text-muted'
+                        playCount > 0 ? 'bg-accent text-accent-contrast' : 'bg-surface border border-hairline/40 text-text-muted'
                       }`}
                       style={{ height: `${heightPct}%` }}
                       title={`${playCount} plays on ${day.date}`}
@@ -906,8 +906,8 @@ export const ProfileView: React.FC = () => {
 
       {/* Edit Profile Modal */}
       {isEditProfileOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-card bg-surface border border-hairline p-5 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 lg-modal-scrim flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-card lg-modal p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-text-primary">Edit Profile</h3>
               <button
@@ -919,7 +919,7 @@ export const ProfileView: React.FC = () => {
               </button>
             </div>
             {profileError && (
-              <div className="p-2.5 rounded-control bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+              <div className="p-2.5 rounded-control bg-red-500/10 border border-red-500/30 text-xs text-semantic-error">
                 {profileError}
               </div>
             )}
@@ -932,7 +932,7 @@ export const ProfileView: React.FC = () => {
                   type="text"
                   value={newDisplayName}
                   onChange={(e) => setNewDisplayName(e.target.value)}
-                  className="w-full h-9 px-3 rounded-control bg-surface-elevated border border-hairline text-sm text-text-primary focus:outline-none focus:border-accent"
+                  className="w-full h-9 px-3 rounded-control lg-input text-sm"
                   placeholder="Your display name"
                   maxLength={50}
                   required
@@ -949,7 +949,7 @@ export const ProfileView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={isSavingProfile || !newDisplayName.trim()}
-                  className="px-4 py-1.5 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110 disabled:opacity-50 transition"
+                  className="px-4 py-1.5 rounded-control lg-btn-accent text-xs font-semibold disabled:opacity-50"
                 >
                   {isSavingProfile ? 'Saving...' : 'Save'}
                 </button>

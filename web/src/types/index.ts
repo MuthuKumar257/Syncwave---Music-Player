@@ -154,7 +154,7 @@ export interface UserProfile {
 
 export interface UserSettings {
   crossfadeDurationSeconds: number;
-  themeMode: 'DARK' | 'LIGHT' | 'SYSTEM';
+  themeMode: 'LIGHT' | 'DARK';
   streamingQuality: 'LOW' | 'MEDIUM' | 'HIGH';
   offlineCacheLimitMb: number;
   autoScheduleEnabled: boolean;

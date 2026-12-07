@@ -193,7 +193,7 @@ export const SchedulerView: React.FC = () => {
 
         <button
           onClick={handleOpenCreate}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-control bg-primary hover:bg-white text-primary-dark text-xs font-semibold shadow-subtle transition-colors duration-150 self-start md:self-auto"
+          className="flex items-center gap-2 px-3.5 py-2 rounded-control lg-btn-accent text-xs font-semibold self-start md:self-auto"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New routine</span>
@@ -208,10 +208,8 @@ export const SchedulerView: React.FC = () => {
           return (
             <div
               key={schedule.id}
-              className={`p-4 rounded-card bg-surface border transition-colors relative overflow-hidden flex flex-col justify-between gap-3 shadow-subtle ${
-                isActive
-                  ? 'border-hairlineLight bg-surface-elevated'
-                  : 'border-hairline hover:bg-surface-elevated'
+              className={`p-4 rounded-card lg-card relative overflow-hidden flex flex-col justify-between gap-3 ${
+                isActive ? 'border-accent/40' : ''
               }`}
             >
               <div className="flex items-start justify-between gap-3">
@@ -251,7 +249,7 @@ export const SchedulerView: React.FC = () => {
                   <div
                     className={`w-4 h-4 rounded-full transition-transform ${
                       schedule.isEnabled
-                        ? 'translate-x-4 bg-black shadow-subtle'
+                        ? 'translate-x-4 bg-accent-contrast shadow-subtle'
                         : 'translate-x-0 bg-text-muted'
                     }`}
                   />
@@ -535,7 +533,7 @@ export const SchedulerView: React.FC = () => {
                         type="button"
                         onClick={handleCreateNewPlaylist}
                         disabled={!newPlaylistName.trim()}
-                        className="px-3 py-1.5 bg-accent text-black font-semibold rounded-[6px] text-xs hover:bg-accent/90 disabled:opacity-50 transition-colors"
+                        className="px-3 py-1.5 lg-btn-accent font-semibold rounded-[6px] text-xs disabled:opacity-50"
                       >
                         Create
                       </button>
@@ -612,7 +610,7 @@ export const SchedulerView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-3.5 py-1.5 rounded-control bg-primary text-primary-dark hover:bg-white text-xs font-semibold shadow-subtle transition-colors"
+                  className="px-3.5 py-1.5 rounded-control lg-btn-accent text-xs font-semibold"
                 >
                   {editingScheduleId ? 'Save changes' : 'Create routine'}
                 </button>

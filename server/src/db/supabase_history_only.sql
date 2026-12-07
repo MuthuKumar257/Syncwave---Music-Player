@@ -111,4 +111,31 @@ BEGIN
     END IF;
 END $$;
 
+-- ================================================================
+-- 5. AUTHORIZED IN-APP AUDIO STORAGE REFERENCES
+-- Private storage credentials stay strictly server-side; only metadata
+-- and bucket/object references are persisted here.
+-- ================================================================
+CREATE TABLE IF NOT EXISTS public.song_audio_sources (
+    song_id TEXT PRIMARY KEY,
+    storage_bucket TEXT,
+    storage_path TEXT,
+    direct_audio_url TEXT,
+    mime_type TEXT NOT NULL DEFAULT 'audio/mpeg',
+    codec TEXT NOT NULL DEFAULT 'mp3',
+    duration_ms BIGINT NOT NULL DEFAULT 0,
+    license_type TEXT NOT NULL DEFAULT 'LICENSED',
+    is_authorized BOOLEAN NOT NULL DEFAULT TRUE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.song_audio_sources ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'song_audio_sources' AND policyname = 'syncwave_audio_sources_read') THEN
+        CREATE POLICY syncwave_audio_sources_read ON public.song_audio_sources FOR SELECT USING (is_authorized = TRUE);
+    END IF;
+END $$;
+
 NOTIFY pgrst, 'reload schema';

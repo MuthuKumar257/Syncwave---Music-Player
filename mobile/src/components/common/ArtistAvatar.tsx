@@ -9,7 +9,8 @@ import {
   ViewStyle,
   ImageStyle
 } from 'react-native';
-import { Colors } from '../../theme/colors';
+import { useThemedStyles } from '../../theme/useThemedStyles';
+import { ThemeColors } from '../../theme/tokens';
 import { Radius } from '../../theme/spacing';
 
 export interface ArtistAvatarProps {
@@ -81,6 +82,7 @@ export const ArtistAvatar: React.FC<ArtistAvatarProps> = ({
   isSelected = false,
   showBadge = true
 }) => {
+  const styles = useThemedStyles(createStyles);
   const [hasError, setHasError] = useState(false);
   const [isLoading, setIsLoading] = useState(Boolean(imageUrl));
 
@@ -149,7 +151,7 @@ export const ArtistAvatar: React.FC<ArtistAvatarProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
     position: 'relative',
     justifyContent: 'center',
@@ -183,9 +185,9 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: Radius.circle,
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     borderWidth: 2,
-    borderColor: Colors.background,
+    borderColor: colors.background,
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 10
@@ -193,6 +195,6 @@ const styles = StyleSheet.create({
   checkText: {
     fontSize: 11,
     fontWeight: '900',
-    color: '#000000'
+    color: colors.accentContrast
   }
-});
+} as const);

@@ -5,7 +5,6 @@ import { BottomNav } from './components/layout/BottomNav';
 import { MiniPlayer } from './components/layout/MiniPlayer';
 import { NowPlayingModal } from './components/player/NowPlayingModal';
 import { QueuePanel } from './components/player/QueuePanel';
-import { YouTubeAudioEngine } from './components/player/YouTubeAudioEngine';
 import { DevicePickerModal } from './components/player/DevicePickerModal';
 import { HomeView } from './views/HomeView';
 import { LibraryView } from './views/LibraryView';
@@ -138,14 +137,14 @@ export const App: React.FC = () => {
   }, [togglePlay, seek, currentTime, setVolume, volume, toggleMute, isQueueOpen, setQueueOpen]);
 
   return (
-    <div className="flex h-full w-full min-h-[100dvh] overflow-hidden bg-background text-text antialiased font-sans">
+    <div className="lg-app-shell flex h-full w-full min-h-[100dvh] overflow-hidden antialiased font-sans">
       {/* Autoplay Unlock Notice (Browser Audio Restriction Recovery) */}
       {isAutoplayBlocked && (
         <div
           onClick={unlockAudio}
-          className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-primary/95 text-white px-5 py-2.5 rounded-2xl shadow-2xl flex items-center gap-3 cursor-pointer border border-primary-light/40 animate-bounce backdrop-blur-md"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-50 lg-modal px-5 py-2.5 rounded-2xl flex items-center gap-3 cursor-pointer border border-accent/40 animate-bounce"
         >
-          <Volume2 className="w-5 h-5 text-secondary animate-pulse" />
+          <Volume2 className="w-5 h-5 text-accent animate-pulse" />
           <span className="text-xs font-bold">
             Scheduled routine ready &bull; Click anywhere to enable audio playback
           </span>
@@ -200,9 +199,6 @@ export const App: React.FC = () => {
 
       {/* Connect / Select Playing Device Modal */}
       <DevicePickerModal />
-
-      {/* Background Audio-Only Streaming Engine (No blocking video popup) */}
-      <YouTubeAudioEngine />
 
       {/* Music Taste Personalization & Onboarding Modal */}
       <OnboardingModal />

@@ -89,12 +89,16 @@ class MainActivity : ComponentActivity() {
                 triggerMusicScan()
             }
         }
-        mediaStoreObserver = observer
-        contentResolver.registerContentObserver(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            true,
-            observer
-        )
+        try {
+            contentResolver.registerContentObserver(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                true,
+                observer
+            )
+            mediaStoreObserver = observer
+        } catch (_: SecurityException) {
+            // Storage permission not granted yet; scan will trigger once granted
+        }
     }
 
     private fun checkAndRequestPermissions() {

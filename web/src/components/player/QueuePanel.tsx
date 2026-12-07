@@ -78,14 +78,14 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({ isOpen, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex justify-end lg-modal-scrim animate-in fade-in duration-200">
       {/* Click outside to close */}
       <div className="flex-1" onClick={onClose} />
 
       {/* Main Drawer Container */}
-      <div className="w-full max-w-md h-full bg-surface border-l border-hairline flex flex-col shadow-2xl relative select-none animate-in slide-in-from-right duration-200">
+      <div className="w-full max-w-md h-full lg-modal border-l flex flex-col relative select-none animate-in slide-in-from-right duration-200">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-hairline bg-surface-elevated">
+        <div className="flex items-center justify-between p-4 border-b border-hairline">
           <div className="flex items-center gap-2">
             <ListMusic className="w-5 h-5 text-accent" />
             <div>

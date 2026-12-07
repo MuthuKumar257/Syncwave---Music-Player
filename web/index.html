@@ -1,21 +1,35 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" data-theme="light" class="light">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#141415" />
+    <meta name="theme-color" content="#F3F5F8" />
     <meta name="description" content="SyncWave - Smart All-In-One Cross-Platform Music Player with Automated Scheduling" />
     <link rel="manifest" href="/manifest.json" />
     <title>SyncWave | Smart Music Player</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('syncwave_theme_mode');
+          var mode = saved && saved.toLowerCase() === 'dark' ? 'dark' : 'light';
+          var root = document.documentElement;
+          root.setAttribute('data-theme', mode);
+          root.classList.remove('light', 'dark');
+          root.classList.add(mode);
+          root.style.colorScheme = mode;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', mode === 'dark' ? '#0B0C0E' : '#F3F5F8');
+        } catch (e) {}
+      })();
+    </script>
     <!-- Google Fonts Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   </head>
-  <body class="bg-background text-text antialiased selection:bg-primary selection:text-white overflow-hidden h-full w-full min-h-[100dvh]">
+  <body class="antialiased overflow-hidden h-full w-full min-h-[100dvh]">
     <div id="root" class="h-full w-full"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

@@ -187,7 +187,7 @@ export const SignUpView: React.FC = () => {
                             setError(null);
                             setErrorCode(null);
                           }}
-                          className="px-2.5 py-1 rounded bg-accent text-black text-xs font-semibold hover:brightness-110 transition"
+                          className="px-2.5 py-1 rounded bg-accent text-accent-contrast text-xs font-semibold hover:brightness-110 transition"
                         >
                           Sign Up Directly Without OTP
                         </button>
@@ -329,7 +329,7 @@ export const SignUpView: React.FC = () => {
                     onClick={() => setVerifyWithOtp((prev) => !prev)}
                     className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
                       verifyWithOtp
-                        ? 'bg-accent border-accent text-black'
+                        ? 'bg-accent border-accent text-accent-contrast'
                         : 'bg-surface-elevated border-hairline text-transparent'
                     } disabled:opacity-50 disabled:cursor-not-allowed`}
                   >
@@ -348,7 +348,7 @@ export const SignUpView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full h-10 rounded-control bg-accent text-black font-semibold text-sm hover:brightness-110 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full h-10 rounded-control lg-btn-accent font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting
                     ? verifyWithOtp

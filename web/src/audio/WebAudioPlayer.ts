@@ -2,6 +2,7 @@ import { Song } from '../types';
 
 export type PlaybackStatusListener = (status: {
   isPlaying: boolean;
+  isBuffering: boolean;
   currentTime: number;
   duration: number;
   currentSong: Song | null;
@@ -41,7 +42,8 @@ class WebAudioPlayer {
   private pendingTrack: { song: Song; withCrossfade: boolean; startPosition?: number } | null = null;
   private hasRegisteredGesture: boolean = false;
 
-  // Network resilience
+  // Network & buffering resilience
+  private isBuffering: boolean = false;
   private retryCount: number = 0;
   private maxRetries: number = 2;
   private retryTimeoutId: any = null;
@@ -100,6 +102,7 @@ class WebAudioPlayer {
   private attachAudioListeners(audio: HTMLAudioElement) {
     audio.addEventListener('play', () => {
       this.isAutoplayBlocked = false;
+      this.isBuffering = false;
       this.retryCount = 0;
       this.lastErrorMessage = null;
       this.notify();
@@ -108,11 +111,30 @@ class WebAudioPlayer {
 
     audio.addEventListener('playing', () => {
       this.isAutoplayBlocked = false;
+      this.isBuffering = false;
+      this.retryCount = 0;
+      this.lastErrorMessage = null;
       this.notify();
       this.updateMediaSessionPlaybackState('playing');
     });
 
+    audio.addEventListener('waiting', () => {
+      this.isBuffering = true;
+      this.notify();
+    });
+
+    audio.addEventListener('stalled', () => {
+      this.isBuffering = true;
+      this.notify();
+    });
+
+    audio.addEventListener('canplay', () => {
+      this.isBuffering = false;
+      this.notify();
+    });
+
     audio.addEventListener('pause', () => {
+      this.isBuffering = false;
       this.notify();
       this.updateMediaSessionPlaybackState('paused');
     });
@@ -374,6 +396,7 @@ class WebAudioPlayer {
 
     const payload = {
       isPlaying,
+      isBuffering: this.isBuffering,
       currentTime,
       duration,
       currentSong: this.currentSong,
@@ -426,9 +449,9 @@ class WebAudioPlayer {
     this.clearRetryTimeout();
     this.lastErrorMessage = null;
 
-    // Helper: distinguish web pages from direct audio streams
+    // Helper: distinguish external third-party webpages from direct in-app audio streams
     const isWebpageUrl = (u: string) =>
-      /^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be|open\.spotify\.com|music\.apple\.com)\//i.test(u);
+      /^(https?:\/\/)?(www\.|music\.)?(youtube\.com|youtu\.be|open\.spotify\.com|music\.apple\.com|jiosaavn\.com|saavn\.com)\//i.test(u);
 
     let srcUrl = song.uri && !isWebpageUrl(song.uri) ? song.uri : '';
     if (song.blob) {
@@ -450,14 +473,17 @@ class WebAudioPlayer {
       }
     } else if (!srcUrl && (song as any).fullAudioUrl && !isWebpageUrl((song as any).fullAudioUrl)) {
       srcUrl = (song as any).fullAudioUrl;
-    } else if (!srcUrl && (song as any).previewUrl && !isWebpageUrl((song as any).previewUrl)) {
-      srcUrl = (song as any).previewUrl;
+    } else if (!srcUrl && (song as any).streamUrl && !isWebpageUrl((song as any).streamUrl)) {
+      srcUrl = (song as any).streamUrl;
     } else if (!srcUrl && song.externalUrl && !isWebpageUrl(song.externalUrl)) {
       srcUrl = song.externalUrl;
     }
 
     if (!srcUrl) {
-      console.warn('[SyncWave WebAudioPlayer] No playable direct audio stream available for song:', song.title);
+      this.currentSong = song;
+      this.isBuffering = false;
+      this.lastErrorMessage = 'No authorized in-app audio stream is available for this track.';
+      this.notify();
       return;
     }
 
@@ -536,6 +562,7 @@ class WebAudioPlayer {
 
     // 2. Switch source on the persistent element
     audio.src = newSrc;
+    audio.playbackRate = this.playbackRate;
     if (startPosition > 0) {
       audio.currentTime = startPosition;
     }

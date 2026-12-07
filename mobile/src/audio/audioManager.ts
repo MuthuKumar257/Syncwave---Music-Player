@@ -7,6 +7,8 @@ import TrackPlayer, {
 } from 'react-native-track-player';
 import { Track } from '../api/types';
 import { apiClient } from '../api/client';
+
+const FALLBACK_API_BASE_URL = 'https://syncwave-music-player.onrender.com';
 import { recommendationApi } from '../api/recommendationApi';
 
 export type PlaybackStatus =
@@ -30,15 +32,26 @@ export interface AudioManagerListener {
   onProgressUpdate?: (position: number, duration: number) => void;
   onQueueEnded?: () => void;
   onTrackChanged?: (trackIndex: number) => void;
+  onPlaybackError?: (message: string | null) => void;
 }
 
 export const isWebpageUrl = (url?: string): boolean =>
   Boolean(
     url &&
-      /^(https?:\/\/)?(www\.|music\.)?(youtube\.com|youtu\.be|open\.spotify\.com|music\.apple\.com)\//i.test(
+      /^(https?:\/\/)?(www\.|music\.)?(youtube\.com|youtu\.be|open\.spotify\.com|music\.apple\.com|jiosaavn\.com|saavn\.com|gaana\.com|wynk\.in)\//i.test(
         url
       )
   );
+
+export function normalizeStreamUrlForNative(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return trimmed;
+  if (trimmed.startsWith('/')) {
+    const base = ((apiClient as any)?.defaults?.baseURL || FALLBACK_API_BASE_URL).replace(/\/+$/, '');
+    return `${base}${trimmed}`;
+  }
+  return trimmed;
+}
 
 export const isPreviewAudioUrl = (url?: string): boolean =>
   Boolean(
@@ -66,14 +79,14 @@ export async function resolveAudioUrl(track: Track): Promise<ResolvedAudioResult
     };
   }
 
-  // 2. Direct full audio stream URL on track metadata (e.g. Jamendo / Internet Archive / direct CDN)
+  // 2. Direct full audio stream URL on track metadata (e.g. Jamendo / Internet Archive / direct CDN / backend stream)
   if (
     track.fullAudioUrl &&
     !isWebpageUrl(track.fullAudioUrl) &&
     !isPreviewAudioUrl(track.fullAudioUrl)
   ) {
     return {
-      url: track.fullAudioUrl,
+      url: normalizeStreamUrlForNative(track.fullAudioUrl),
       isPreview: false,
       isFullSong: true,
       durationSec: fallbackDurationSec
@@ -87,7 +100,7 @@ export async function resolveAudioUrl(track: Track): Promise<ResolvedAudioResult
     !isPreviewAudioUrl(track.sourceUrl)
   ) {
     return {
-      url: track.sourceUrl,
+      url: normalizeStreamUrlForNative(track.sourceUrl),
       isPreview: false,
       isFullSong: true,
       durationSec: fallbackDurationSec
@@ -100,6 +113,7 @@ export async function resolveAudioUrl(track: Track): Promise<ResolvedAudioResult
     const res = await apiClient.get<{
       success?: boolean;
       audioUrl?: string;
+      streamUrl?: string;
       isFullSong?: boolean;
       isPreview?: boolean;
       durationMs?: number;
@@ -107,14 +121,15 @@ export async function resolveAudioUrl(track: Track): Promise<ResolvedAudioResult
       params: { title: track.title, artist: track.artist, songId: track.id }
     });
 
-    if (res.data?.audioUrl) {
-      const audioUrl = res.data.audioUrl;
-      const isPreview = Boolean(res.data.isPreview || isPreviewAudioUrl(audioUrl));
-      const durationSec = res.data.durationMs
+    const rawResolvedUrl = res.data?.audioUrl || res.data?.streamUrl;
+    if (rawResolvedUrl && !isWebpageUrl(rawResolvedUrl)) {
+      const audioUrl = normalizeStreamUrlForNative(rawResolvedUrl);
+      const isPreview = Boolean(res.data?.isPreview || isPreviewAudioUrl(audioUrl));
+      const durationSec = res.data?.durationMs
         ? Math.round(res.data.durationMs / 1000)
         : fallbackDurationSec;
 
-      if (!isPreview || res.data.isFullSong) {
+      if (!isPreview || res.data?.isFullSong) {
         return {
           url: audioUrl,
           isPreview: false,
@@ -134,20 +149,20 @@ export async function resolveAudioUrl(track: Track): Promise<ResolvedAudioResult
     // Lookup failure is handled below
   }
 
-  // 5. Track's existing previewUrl as absolute last fallback only
+  // 5. Track's existing previewUrl ONLY if non-webpage emergency fallback
   if (!previewFallback && track.previewUrl && !isWebpageUrl(track.previewUrl)) {
     previewFallback = {
-      url: track.previewUrl,
+      url: normalizeStreamUrlForNative(track.previewUrl),
       isPreview: true,
       isFullSong: false,
       durationSec: 30
     };
   }
 
-  // 6. Fallback to track.sourceUrl if present (e.g. mock audio streams in test environments)
-  if (!previewFallback && track.sourceUrl) {
+  // Never pass third-party webpage URLs (YouTube/Spotify/Apple Music) into native TrackPlayer
+  if (!previewFallback && track.sourceUrl && !isWebpageUrl(track.sourceUrl)) {
     return {
-      url: track.sourceUrl,
+      url: normalizeStreamUrlForNative(track.sourceUrl),
       isPreview: false,
       isFullSong: true,
       durationSec: fallbackDurationSec
@@ -224,7 +239,8 @@ class AudioManager {
 
       await TrackPlayer.updateOptions({
         android: {
-          appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback
+          appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback,
+          alwaysPauseOnInterruption: true
         },
         capabilities: [
           Capability.Play,
@@ -271,6 +287,15 @@ class AudioManager {
             this.listener?.onTrackChanged?.(event.nextTrack);
           }
         });
+
+        if ((Event as any).PlaybackError) {
+          TrackPlayer.addEventListener((Event as any).PlaybackError, (event: any) => {
+            this.listener?.onPlaybackStatusChange?.('ERROR', false);
+            this.listener?.onPlaybackError?.(
+              event?.message || 'Unable to stream audio. Check your connection and retry.'
+            );
+          });
+        }
       } catch {
         // In environments where addEventListener is mocked or restricted, continue
       }
@@ -286,12 +311,17 @@ class AudioManager {
   async playTrack(track: Track, queue: Track[] = [track]): Promise<void> {
     await this.setupPlayer();
 
-    // 1. Resolve active track immediately for low-latency startup
+    // 1. Resolve active track immediately for low-latency native startup
     const resolvedActive = await resolveAudioUrl(track);
     if (!resolvedActive || !resolvedActive.url) {
       console.warn('[AudioManager] No playable audio stream resolved for track:', track.title);
+      this.listener?.onPlaybackError?.(
+        'No authorized audio stream is available for in-app playback of this track.'
+      );
       return;
     }
+
+    this.listener?.onPlaybackError?.(null);
 
     // Set duration in store to match actual stream duration
     this.listener?.onProgressUpdate?.(0, resolvedActive.durationSec);

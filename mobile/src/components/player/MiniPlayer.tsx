@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -18,7 +18,9 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useDownloadStore } from '../../store/useDownloadStore';
 import { usePlaybackSessionStore } from '../../store/usePlaybackSessionStore';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassPanelStyle, getGlassShadow } from '../../theme/glass';
 import { Radius, Spacing } from '../../theme/spacing';
 import { SleepTimerModal } from './SleepTimerModal';
 import { MoonIcon, QueueIcon, DeviceIcon, DownloadIcon } from '../common/Icon';
@@ -43,6 +45,8 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({ onPress, onOpenQueue }) 
     setQueueSheetVisible
   } = usePlayerStore();
 
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { width: windowWidth } = useWindowDimensions();
   const [imageError, setImageError] = useState(false);
   const isSmallScreen = windowWidth < 360;
@@ -164,11 +168,11 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({ onPress, onOpenQueue }) 
               accessibilityLabel="Download track"
             >
               {isDownloading ? (
-                <ActivityIndicator size="small" color={Colors.accent} />
+                <ActivityIndicator size="small" color={colors.accent} />
               ) : isDown ? (
                 <Text style={styles.downloadedIcon}>✓</Text>
               ) : (
-                <DownloadIcon size={14} color={Colors.textTertiary} strokeWidth={1.5} />
+                <DownloadIcon size={14} color={colors.textTertiary} strokeWidth={1.5} />
               )}
             </TouchableOpacity>
           )}
@@ -227,7 +231,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({ onPress, onOpenQueue }) 
             >
               <MoonIcon
                 size={14}
-                color={sleepTimerRemainingSec > 0 ? Colors.accent : Colors.textTertiary}
+                color={sleepTimerRemainingSec > 0 ? colors.accent : colors.textTertiary}
                 strokeWidth={sleepTimerRemainingSec > 0 ? 2 : 1.5}
               />
             </TouchableOpacity>
@@ -241,7 +245,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({ onPress, onOpenQueue }) 
               hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
               accessibilityLabel="Playback queue"
             >
-              <QueueIcon size={14} color={Colors.textTertiary} strokeWidth={1.5} />
+              <QueueIcon size={14} color={colors.textTertiary} strokeWidth={1.5} />
             </TouchableOpacity>
           )}
 
@@ -255,7 +259,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({ onPress, onOpenQueue }) 
             >
               <DeviceIcon
                 size={14}
-                color={isRemoteMode ? Colors.accent : Colors.textTertiary}
+                color={isRemoteMode ? colors.accent : colors.textTertiary}
                 strokeWidth={isRemoteMode ? 2 : 1.5}
               />
             </TouchableOpacity>
@@ -269,105 +273,103 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = ({ onPress, onOpenQueue }) 
   );
 };
 
-const styles = StyleSheet.create({
-  outerContainer: {
-    backgroundColor: Colors.surfaceRaised,
-    borderTopWidth: 1,
-    borderTopColor: Colors.hairlineLight,
-    width: '100%',
-    zIndex: 90
-  },
-  progressBarRail: {
-    width: '100%',
-    height: 2,
-    backgroundColor: 'rgba(237, 237, 237, 0.12)'
-  },
-  progressBarFill: {
-    height: '100%',
-    backgroundColor: Colors.accent
-  },
-  controlsRow: {
-    height: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.sm
-  },
-  songMetadataArea: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginRight: Spacing.xs
-  },
-  thumbnail: {
-    width: 32,
-    height: 32,
-    borderRadius: Radius.control,
-    backgroundColor: Colors.surfaceHover
-  },
-  textContainer: {
-    flex: 1,
-    marginLeft: 8,
-    justifyContent: 'center'
-  },
-  songTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.textPrimary
-  },
-  songArtist: {
-    fontSize: 10,
-    color: Colors.textTertiary,
-    marginTop: 1
-  },
-  buttonsGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2
-  },
-  iconBtn: {
-    width: 28,
-    height: 36,
-    justifyContent: 'center',
-    alignItems: 'center'
-  },
-  iconText: {
-    fontSize: 13,
-    color: Colors.textSecondary
-  },
-  activeAccentIcon: {
-    color: Colors.accent
-  },
-  heartIcon: {
-    fontSize: 15,
-    color: Colors.textSecondary
-  },
-  heartActive: {
-    color: '#EF4444'
-  },
-  downloadedIcon: {
-    fontSize: 13,
-    color: '#10B981',
-    fontWeight: '700'
-  },
-  playPauseBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: Colors.accent,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginHorizontal: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.3,
-    shadowRadius: 2,
-    elevation: 2
-  },
-  playPauseIcon: {
-    fontSize: 11,
-    color: '#000000',
-    fontWeight: '800',
-    marginLeft: 1
-  }
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    outerContainer: {
+      ...getGlassPanelStyle(colors),
+      marginHorizontal: Spacing.sm,
+      marginBottom: Spacing.xs,
+      borderRadius: Radius.card,
+      overflow: 'hidden',
+      zIndex: 90
+    },
+    progressBarRail: {
+      width: '100%',
+      height: 2,
+      backgroundColor: colors.hairline
+    },
+    progressBarFill: {
+      height: '100%',
+      backgroundColor: colors.accent
+    },
+    controlsRow: {
+      height: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: Spacing.sm
+    },
+    songMetadataArea: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginRight: Spacing.xs
+    },
+    thumbnail: {
+      width: 32,
+      height: 32,
+      borderRadius: Radius.control,
+      backgroundColor: colors.surfaceHover
+    },
+    textContainer: {
+      flex: 1,
+      marginLeft: 8,
+      justifyContent: 'center'
+    },
+    songTitle: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.textPrimary
+    },
+    songArtist: {
+      fontSize: 10,
+      color: colors.textTertiary,
+      marginTop: 1
+    },
+    buttonsGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 2
+    },
+    iconBtn: {
+      width: 28,
+      height: 36,
+      justifyContent: 'center',
+      alignItems: 'center'
+    },
+    iconText: {
+      fontSize: 13,
+      color: colors.textSecondary
+    },
+    activeAccentIcon: {
+      color: colors.accent
+    },
+    heartIcon: {
+      fontSize: 15,
+      color: colors.textSecondary
+    },
+    heartActive: {
+      color: colors.error
+    },
+    downloadedIcon: {
+      fontSize: 13,
+      color: colors.success,
+      fontWeight: '700'
+    },
+    playPauseBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: colors.accent,
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginHorizontal: 1,
+      ...getGlassShadow(colors, false)
+    },
+    playPauseIcon: {
+      fontSize: 11,
+      color: colors.accentContrast,
+      fontWeight: '800',
+      marginLeft: 1
+    }
+  });

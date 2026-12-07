@@ -17,13 +17,18 @@ import { usePlayerStore } from '../../store/usePlayerStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { TrackCard } from '../../components/cards/TrackCard';
 import { MiniPlayer } from '../../components/player/MiniPlayer';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassCardStyle, getGlassPanelStyle, getGlassShadow } from '../../theme/glass';
+import { useThemedStyles } from '../../theme/useThemedStyles';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { useBottomBarOffset } from '../../utils/responsive';
 
 export const DownloadsScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const bottomOffset = useBottomBarOffset({ isTabScreen: false });
   const {
     downloadedTracks,
@@ -143,7 +148,7 @@ export const DownloadsScreen: React.FC = () => {
                   return (
                     <View key={trackId} style={styles.progressCard}>
                       <View style={styles.progressHeader}>
-                        <ActivityIndicator size="small" color={Colors.accent} />
+                        <ActivityIndicator size="small" color={colors.accent} />
                         <Text style={styles.progressText}>Downloading track... {progress}%</Text>
                       </View>
                       <View style={styles.progressBarBg}>
@@ -158,7 +163,7 @@ export const DownloadsScreen: React.FC = () => {
             {/* Failed Downloads Section */}
             {failedIds.length > 0 && (
               <View style={styles.sectionContainer}>
-                <Text style={[styles.sectionTitle, { color: Colors.error }]}>Failed Downloads ({failedIds.length})</Text>
+                <Text style={[styles.sectionTitle, { color: colors.error }]}>Failed Downloads ({failedIds.length})</Text>
                 {failedIds.map((trackId) => {
                   const track = failedTracks[trackId];
                   const errorMsg = downloadErrors[trackId] || 'Download failed';
@@ -241,58 +246,57 @@ export const DownloadsScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
     flex: 1,
-    backgroundColor: Colors.background
+    backgroundColor: colors.background
   },
   header: {
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.glassChrome
   },
   title: {
     ...Typography.h1,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   subtitle: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   storageCard: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassCardStyle(colors),
     borderRadius: Radius.control,
     padding: Spacing.md,
     marginTop: Spacing.md
   },
   storageTextRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center'
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const
   },
   storageLabel: {
     ...Typography.caption,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   storageValue: {
     ...Typography.monoSmall,
-    color: Colors.accent
+    color: colors.accent
   },
   storageProgressBar: {
     height: 4,
-    backgroundColor: Colors.surfaceRaised,
+    backgroundColor: colors.surfaceRaised,
     borderRadius: Radius.tag,
     marginTop: Spacing.sm,
-    overflow: 'hidden'
+    overflow: 'hidden' as const
   },
   storageProgressFill: {
-    height: '100%',
-    backgroundColor: Colors.accent
+    height: '100%' as const,
+    backgroundColor: colors.accent
   },
   content: {
     padding: Spacing.xl,
@@ -303,42 +307,40 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     ...Typography.bodyMedium,
-    color: Colors.textPrimary,
-    fontWeight: '600',
+    color: colors.textPrimary,
+    fontWeight: '600' as const,
     marginBottom: Spacing.sm
   },
   progressCard: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassCardStyle(colors),
     borderRadius: Radius.control,
     padding: Spacing.md,
     marginBottom: Spacing.sm
   },
   progressHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: Spacing.sm,
     marginBottom: Spacing.xs
   },
   progressText: {
     ...Typography.caption,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   progressBarBg: {
     height: 4,
-    backgroundColor: Colors.surfaceRaised,
+    backgroundColor: colors.surfaceRaised,
     borderRadius: Radius.tag,
-    overflow: 'hidden'
+    overflow: 'hidden' as const
   },
   progressBarFill: {
-    height: '100%',
-    backgroundColor: Colors.accent
+    height: '100%' as const,
+    backgroundColor: colors.accent
   },
   failedCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     backgroundColor: 'rgba(239, 68, 68, 0.1)',
     borderWidth: 1,
     borderColor: 'rgba(239, 68, 68, 0.3)',
@@ -352,53 +354,49 @@ const styles = StyleSheet.create({
   },
   failedTitle: {
     ...Typography.bodyMedium,
-    color: Colors.textPrimary,
-    fontWeight: '600'
+    color: colors.textPrimary,
+    fontWeight: '600' as const
   },
   failedReason: {
     ...Typography.caption,
-    color: Colors.error,
+    color: colors.error,
     marginTop: 2
   },
   retryButton: {
-    backgroundColor: Colors.surfaceRaised,
+    ...getGlassCardStyle(colors),
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
     borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: Colors.hairline
   },
   retryButtonText: {
     ...Typography.caption,
-    color: Colors.textPrimary,
-    fontWeight: '600'
+    color: colors.textPrimary,
+    fontWeight: '600' as const
   },
   downloadedHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     marginBottom: Spacing.md
   },
   listHeader: {
     ...Typography.bodyMedium,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   playAllBtn: {
-    backgroundColor: Colors.surfaceRaised,
+    ...getGlassCardStyle(colors),
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
     borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: Colors.hairline
   },
   playAllBtnText: {
     ...Typography.caption,
-    color: Colors.accent,
-    fontWeight: '600'
+    color: colors.accent,
+    fontWeight: '600' as const
   },
   trackRowWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     marginBottom: Spacing.xs
   },
   trackCardContainer: {
@@ -407,91 +405,88 @@ const styles = StyleSheet.create({
   deleteButton: {
     width: 32,
     height: 32,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
     marginLeft: Spacing.sm
   },
   deleteText: {
     fontSize: 14,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   emptyState: {
     paddingVertical: 60,
-    alignItems: 'center'
+    alignItems: 'center' as const
   },
   emptyTitle: {
     ...Typography.title,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   emptySubtitle: {
     ...Typography.body2,
-    color: Colors.textTertiary,
-    textAlign: 'center',
+    color: colors.textTertiary,
+    textAlign: 'center' as const,
     marginTop: Spacing.xs,
     paddingHorizontal: Spacing.xl
   },
   guestPromptCard: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
+    ...getGlassPanelStyle(colors),
+    borderRadius: Radius.panel,
     padding: Spacing.xl,
-    alignItems: 'center',
+    alignItems: 'center' as const,
     marginTop: Spacing.lg
   },
   guestPromptIconCircle: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: Colors.surfaceRaised,
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: colors.surfaceRaised,
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
     marginBottom: Spacing.md
   },
   guestPromptIconText: {
     fontSize: 24,
-    color: Colors.accent
+    color: colors.accent
   },
   guestPromptTitle: {
     ...Typography.h2,
-    color: Colors.textPrimary,
-    textAlign: 'center',
+    color: colors.textPrimary,
+    textAlign: 'center' as const,
     marginBottom: Spacing.xs
   },
   guestPromptSubtitle: {
     ...Typography.body2,
-    color: Colors.textSecondary,
-    textAlign: 'center',
+    color: colors.textSecondary,
+    textAlign: 'center' as const,
     marginBottom: Spacing.lg,
     paddingHorizontal: Spacing.md
   },
   guestPromptActions: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: Spacing.sm
   },
   guestPromptPrimaryBtn: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.sm,
-    borderRadius: Radius.control
+    borderRadius: Radius.control,
+    ...getGlassShadow(colors, false)
   },
   guestPromptPrimaryBtnText: {
     ...Typography.caption,
-    fontWeight: '700',
-    color: '#000000'
+    fontWeight: '700' as const,
+    color: colors.accentContrast
   },
   guestPromptSecondaryBtn: {
-    backgroundColor: Colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassCardStyle(colors),
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
     borderRadius: Radius.control
   },
   guestPromptSecondaryBtnText: {
     ...Typography.caption,
-    fontWeight: '600',
-    color: Colors.textPrimary
+    fontWeight: '600' as const,
+    color: colors.textPrimary
   },
   footerSpacing: {
     height: 60

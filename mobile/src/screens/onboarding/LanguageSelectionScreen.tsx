@@ -11,7 +11,9 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/types';
 import { useRecommendationStore } from '../../store/useRecommendationStore';
-import { Colors } from '../../theme/colors';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassCardStyle, getGlassChromeStyle, getGlassShadow } from '../../theme/glass';
+import { useThemedStyles } from '../../theme/useThemedStyles';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,6 +40,7 @@ const LANGUAGES: LanguageOption[] = [
 
 export const LanguageSelectionScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const styles = useThemedStyles(createStyles);
   const { selectedLanguages, toggleLanguage, skipOnboarding } = useRecommendationStore();
   const insets = useSafeAreaInsets();
   const { isSmallPhone } = useResponsiveMetrics();
@@ -127,138 +130,136 @@ export const LanguageSelectionScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
     flex: 1,
-    backgroundColor: Colors.background
+    backgroundColor: colors.background
   },
   header: {
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.lg,
     paddingBottom: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline,
-    position: 'relative'
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.glassChrome,
+    position: 'relative' as const
   },
   stepBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: Colors.surfaceRaised,
+    alignSelf: 'flex-start' as const,
+    backgroundColor: colors.surfaceRaised,
     borderRadius: Radius.tag,
     paddingHorizontal: 8,
     paddingVertical: 3,
     marginBottom: Spacing.sm,
-    borderWidth: 1,
-    borderColor: Colors.hairline
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline
   },
   stepText: {
     ...Typography.monoSmall,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   title: {
     ...Typography.h1,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   subtitle: {
     ...Typography.body2,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 4
   },
   skipButton: {
-    position: 'absolute',
+    position: 'absolute' as const,
     top: Spacing.lg,
     right: Spacing.xl,
     padding: Spacing.xs
   },
   skipText: {
     ...Typography.body2,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   scrollContent: {
     padding: Spacing.lg
   },
   grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between'
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    justifyContent: 'space-between' as const
   },
   card: {
-    width: '48%',
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    width: '48%' as const,
+    ...getGlassCardStyle(colors),
     borderRadius: Radius.card,
     padding: Spacing.md,
     marginBottom: Spacing.md
   },
   selectedCard: {
-    backgroundColor: Colors.surfaceRaised,
-    borderColor: Colors.accent
+    backgroundColor: colors.accentMuted,
+    borderColor: colors.accent
   },
   cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center'
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const
   },
   langName: {
     ...Typography.bodyMedium,
-    color: Colors.textPrimary,
-    fontWeight: '600'
+    color: colors.textPrimary,
+    fontWeight: '600' as const
   },
   checkbox: {
     width: 20,
     height: 20,
     borderRadius: Radius.circle,
     borderWidth: 1,
-    borderColor: Colors.hairlineLight,
-    justifyContent: 'center',
-    alignItems: 'center'
+    borderColor: colors.hairlineLight,
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const
   },
   checkedBox: {
-    backgroundColor: Colors.accent,
-    borderColor: Colors.accent
+    backgroundColor: colors.accent,
+    borderColor: colors.accent
   },
   checkmark: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#000000'
+    fontWeight: '700' as const,
+    color: colors.accentContrast
   },
   nativeText: {
     ...Typography.subtitle,
-    color: Colors.accent,
+    color: colors.accent,
     marginTop: 6
   },
   cardSubtitle: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 4
   },
   bottomBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: Colors.hairline,
-    backgroundColor: Colors.surface
+    ...getGlassChromeStyle(colors),
   },
   selectionCount: {
     ...Typography.caption,
     fontFamily: Typography.monoSmall.fontFamily,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   continueButton: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     borderRadius: Radius.control,
     paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md
+    paddingVertical: Spacing.md,
+    ...getGlassShadow(colors, false),
   },
   disabledButton: {
     opacity: 0.5
   },
   continueButtonText: {
     ...Typography.bodyMedium,
-    fontWeight: '600',
-    color: '#000000'
+    fontWeight: '600' as const,
+    color: colors.accentContrast
   }
 });

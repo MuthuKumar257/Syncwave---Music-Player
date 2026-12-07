@@ -31,7 +31,7 @@ export const DailyMixCard: React.FC<DailyMixCardProps> = ({ mix }) => {
   return (
     <div
       onClick={handlePlay}
-      className="group relative flex-shrink-0 w-56 md:w-60 rounded-card bg-surface border border-hairline p-3 hover:bg-surface-elevated transition-colors duration-150 cursor-pointer select-none"
+      className="group relative flex-shrink-0 w-56 md:w-60 rounded-card lg-card p-3 cursor-pointer select-none"
     >
       <div className="relative aspect-video rounded-control overflow-hidden mb-2.5 bg-surface-elevated">
         <ArtworkImage
@@ -39,11 +39,11 @@ export const DailyMixCard: React.FC<DailyMixCardProps> = ({ mix }) => {
           alt={mix.title}
           className="w-full h-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/55 to-transparent" />
 
         <button
           onClick={handlePlay}
-          className="absolute right-2 bottom-2 w-8 h-8 rounded-control bg-accent text-black shadow-subtle flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150 hover:scale-105 active:scale-95"
+          className="absolute right-2 bottom-2 w-8 h-8 rounded-control lg-btn-accent flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150 hover:scale-105 active:scale-95"
           title={`Play ${mix.title}`}
           aria-label={`Play ${mix.title}`}
         >

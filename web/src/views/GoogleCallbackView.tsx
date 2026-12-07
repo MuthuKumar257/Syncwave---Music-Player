@@ -44,7 +44,7 @@ export const GoogleCallbackView: React.FC = () => {
 
   return (
     <div className="flex-1 flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md rounded-card bg-surface border border-hairline p-6 sm:p-8 text-center space-y-4">
+      <div className="w-full max-w-md rounded-panel lg-panel p-6 sm:p-8 text-center space-y-4">
         {error ? (
           <>
             <div className="mx-auto w-10 h-10 rounded-full bg-red-500/15 border border-red-500/30 flex items-center justify-center">
@@ -55,7 +55,7 @@ export const GoogleCallbackView: React.FC = () => {
             <div className="pt-2">
               <Link
                 to="/login"
-                className="inline-flex items-center justify-center h-9 px-4 rounded-control bg-accent text-black font-semibold text-xs hover:brightness-110 transition"
+                className="inline-flex items-center justify-center h-9 px-4 rounded-control lg-btn-accent font-semibold text-xs transition"
               >
                 Back to Sign In
               </Link>

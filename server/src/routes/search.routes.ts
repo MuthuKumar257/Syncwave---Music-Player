@@ -16,6 +16,7 @@ import {
   isWebpageOnlyUrl,
   resolveFullDownloadSource
 } from '../services/download/fullAudioResolver.service';
+import { StreamResolverService } from '../services/audio/streamResolver.service';
 
 const router = Router();
 
@@ -408,7 +409,8 @@ router.get('/resolve-stream', async (req: Request, res: Response): Promise<void>
 
 /**
  * GET /api/search/resolve-audio?title=...&artist=...&songId=...
- * Resolves a direct M4A/MP3 audio stream URL for playback, prioritizing authorized full songs over 30s previews.
+ * Resolves an authorized in-app audio stream URL for full-length native playback.
+ * Never returns external webpage links (YouTube/Spotify/Apple Music) or private credentials.
  */
 router.get('/resolve-audio', async (req: Request, res: Response): Promise<void> => {
   const title = ((req.query.title as string) || '').trim();
@@ -420,61 +422,27 @@ router.get('/resolve-audio', async (req: Request, res: Response): Promise<void> 
     return;
   }
 
-  // 1. Direct Catalog / Store inspection for full-length audio stream
-  if (songId) {
-    const storeSong = syncStore.getSongById(songId);
-    if (storeSong?.fullAudioUrl && !isPreviewOrSampleUrl(storeSong.fullAudioUrl) && !isWebpageOnlyUrl(storeSong.fullAudioUrl)) {
-      res.json({
-        success: true,
-        audioUrl: storeSong.fullAudioUrl,
-        title: storeSong.title,
-        artist: storeSong.artist,
-        artworkUrl: storeSong.artworkUrl,
-        durationMs: storeSong.durationMs,
-        isPreview: false,
-        isFullSong: true,
-        downloadAllowed: true
-      });
-      return;
-    }
-
-    const catSong = RecommendationEngineService.findTrackById(songId);
-    if (catSong?.fullAudioUrl && !isPreviewOrSampleUrl(catSong.fullAudioUrl) && !isWebpageOnlyUrl(catSong.fullAudioUrl)) {
-      res.json({
-        success: true,
-        audioUrl: catSong.fullAudioUrl,
-        title: catSong.title,
-        artist: catSong.artist,
-        artworkUrl: catSong.artworkUrl,
-        durationMs: catSong.durationMs,
-        isPreview: false,
-        isFullSong: true,
-        downloadAllowed: true
-      });
-      return;
-    }
-  }
-
-  // 2. Exact or high-confidence match in open audio sources (Jamendo CC / Internet Archive full tracks)
+  // 1. Authorized Supabase Storage / Direct Catalog / Open-License Full-Length Stream Resolution
   try {
-    const openQuery = artist ? `${title} ${artist}`.trim() : title;
-    const openTracks: OpenAudioTrack[] = await OpenAudioProvider.searchTracks(openQuery, 4);
-    const fullMatch = openTracks.find(
-      (t: OpenAudioTrack) =>
-        t.fullAudioUrl &&
-        t.durationMs >= 45000 &&
-        !isPreviewOrSampleUrl(t.fullAudioUrl) &&
-        (t.title.toLowerCase().includes(title.toLowerCase()) || title.toLowerCase().includes(t.title.toLowerCase()))
-    ) || (openTracks[0]?.durationMs >= 45000 && !isPreviewOrSampleUrl(openTracks[0]?.fullAudioUrl) ? openTracks[0] : undefined);
+    const resolved = await StreamResolverService.resolvePlayableStream({
+      songId: songId || undefined,
+      title: title || undefined,
+      artist: artist || undefined
+    });
 
-    if (fullMatch?.fullAudioUrl) {
+    if (resolved) {
       res.json({
         success: true,
-        audioUrl: fullMatch.fullAudioUrl,
-        title: fullMatch.title,
-        artist: fullMatch.artist,
-        artworkUrl: fullMatch.artworkUrl,
-        durationMs: fullMatch.durationMs,
+        audioUrl: resolved.clientStreamUrl,
+        streamUrl: resolved.clientStreamUrl,
+        mimeType: resolved.mimeType,
+        codec: resolved.codec,
+        supportsRange: resolved.supportsRange,
+        licenseType: resolved.licenseType,
+        title: resolved.title || title,
+        artist: resolved.artist || artist,
+        artworkUrl: resolved.artworkUrl,
+        durationMs: resolved.durationMs,
         isPreview: false,
         isFullSong: true,
         downloadAllowed: true
@@ -482,10 +450,10 @@ router.get('/resolve-audio', async (req: Request, res: Response): Promise<void> 
       return;
     }
   } catch (err) {
-    console.warn('[resolve-audio] OpenAudio lookup failed:', err);
+    console.warn('[resolve-audio] StreamResolverService failed:', err);
   }
 
-  // 3. Check full download resolution pipeline
+  // 2. Check full download resolution pipeline for direct authorized HTTPS audio
   try {
     const fullSource = await resolveFullDownloadSource({
       title,
@@ -493,9 +461,23 @@ router.get('/resolve-audio', async (req: Request, res: Response): Promise<void> 
       expectedDurationMs: 0
     });
     if (fullSource.downloadable && fullSource.status === 'FULL_SONG' && fullSource.audioUrl) {
+      const targetId = songId || `resolved_${Date.now()}`;
+      StreamResolverService.registerAudioSource({
+        songId: targetId,
+        directAudioUrl: fullSource.audioUrl,
+        mimeType: fullSource.mimeType || 'audio/mpeg',
+        codec: (fullSource.fileFormat || 'MP3').toLowerCase(),
+        durationMs: fullSource.expectedDurationMs || 240000,
+        licenseType: 'AUTHORIZED_DIRECT',
+        isAuthorized: true
+      });
+      const streamUrl = StreamResolverService.buildInternalStreamPath(targetId);
       res.json({
         success: true,
-        audioUrl: fullSource.audioUrl,
+        audioUrl: streamUrl,
+        streamUrl,
+        mimeType: fullSource.mimeType || 'audio/mpeg',
+        supportsRange: Boolean(fullSource.supportsRange),
         title,
         artist,
         durationMs: fullSource.expectedDurationMs || 240000,
@@ -509,37 +491,11 @@ router.get('/resolve-audio', async (req: Request, res: Response): Promise<void> 
     console.warn('[resolve-audio] resolveFullDownloadSource lookup failed:', err);
   }
 
-  // 4. Fallback to iTunes preview only if no authorized full-song source exists
-  try {
-    const queries = artist ? [`${title} ${artist}`.trim(), title] : [title];
-    for (const query of queries) {
-      const tracks = await AppleMusicProvider.searchTracks(query, 8);
-      const withAudio = tracks.find((t) => Boolean(t.previewUrl));
-      if (withAudio?.previewUrl) {
-        const preview = isPreviewOrSampleUrl(withAudio.previewUrl);
-        res.json({
-          success: true,
-          audioUrl: withAudio.previewUrl,
-          title: withAudio.title,
-          artist: withAudio.artist,
-          artworkUrl: withAudio.artworkUrl,
-          durationMs: withAudio.durationMs || 30000,
-          actualAudioDurationMs: preview ? 30000 : withAudio.durationMs,
-          isPreview: preview,
-          isFullSong: !preview,
-          downloadAllowed: !preview,
-          downloadReason: preview
-            ? 'Catalog source provides a 30-second preview clip only; full-song downloading is blocked to prevent saving partial audio.'
-            : undefined
-        });
-        return;
-      }
-    }
-  } catch (err) {
-    console.warn('[resolve-audio] iTunes audio lookup failed:', err);
-  }
-
-  res.status(404).json({ success: false, message: 'Direct audio stream not found for track.' });
+  res.status(404).json({
+    success: false,
+    code: 'AUDIO_STREAM_UNAVAILABLE',
+    message: 'No authorized full-length audio stream found for in-app playback.'
+  });
 });
 
 /**

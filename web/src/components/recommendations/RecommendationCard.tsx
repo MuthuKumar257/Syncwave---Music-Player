@@ -73,7 +73,7 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
       onClick={handleCardClick}
       className={`group relative ${
         fullWidth ? 'w-full' : 'flex-shrink-0 w-36 sm:w-40 md:w-48'
-      } bg-surface border border-hairline rounded-card p-2 sm:p-2.5 md:p-3 hover:bg-surface-elevated transition-colors duration-150 cursor-pointer select-none`}
+      } lg-card rounded-card p-2 sm:p-2.5 md:p-3 cursor-pointer select-none`}
     >
       {/* Artwork Container (Nested Radius: 14 - 12 = 8px -> rounded-control) */}
       <div className="relative aspect-square rounded-control overflow-hidden bg-surface-elevated mb-1.5 md:mb-2.5">
@@ -87,7 +87,7 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
         <button
           type="button"
           onClick={handlePlay}
-          className="absolute right-1.5 bottom-1.5 md:right-2 md:bottom-2 w-7 h-7 md:w-8 md:h-8 rounded-control bg-accent text-black shadow-subtle flex items-center justify-center opacity-90 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-150 z-10 hover:scale-105 active:scale-95"
+          className="absolute right-1.5 bottom-1.5 md:right-2 md:bottom-2 w-7 h-7 md:w-8 md:h-8 rounded-control lg-btn-accent flex items-center justify-center opacity-90 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-150 z-10 hover:scale-105 active:scale-95"
           title={`Play ${track.title}`}
           aria-label={`Play ${track.title}`}
         >

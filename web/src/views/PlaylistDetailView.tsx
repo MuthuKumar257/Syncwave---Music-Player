@@ -525,7 +525,7 @@ export const PlaylistDetailView: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsRemoveMode(false)}
-            className="px-3 py-1.5 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110 transition"
+            className="px-3 py-1.5 rounded-control bg-accent text-accent-contrast text-xs font-semibold hover:brightness-110 transition"
           >
             Done Removing
           </button>
@@ -608,7 +608,7 @@ export const PlaylistDetailView: React.FC = () => {
               type="button"
               onClick={handlePlayAll}
               disabled={playlistSongs.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-accent text-black text-xs font-bold hover:brightness-110 transition disabled:opacity-40"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-accent text-accent-contrast text-xs font-bold hover:brightness-110 transition disabled:opacity-40"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>Play</span>
@@ -618,7 +618,7 @@ export const PlaylistDetailView: React.FC = () => {
               type="button"
               onClick={handleShufflePlay}
               disabled={playlistSongs.length === 0}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface-elevated border border-hairline text-xs font-medium text-text-primary hover:bg-white/10 transition disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface-elevated border border-hairline text-xs font-medium text-text-primary hover:bg-surface-hover transition disabled:opacity-40"
             >
               <Shuffle className="w-3.5 h-3.5 text-accent" />
               <span>Shuffle</span>
@@ -640,7 +640,7 @@ export const PlaylistDetailView: React.FC = () => {
             <button
               type="button"
               onClick={() => openEditModal(false)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface-elevated border border-hairline text-xs font-medium text-text-primary hover:bg-white/10 transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface-elevated border border-hairline text-xs font-medium text-text-primary hover:bg-surface-hover transition"
             >
               <Edit3 className="w-3.5 h-3.5" />
               <span>Edit</span>
@@ -662,7 +662,7 @@ export const PlaylistDetailView: React.FC = () => {
                 type="button"
                 aria-label="Playlist options menu"
                 onClick={() => setIsOptionsMenuOpen((prev) => !prev)}
-                className="w-9 h-9 rounded-full bg-surface-elevated border border-hairline flex items-center justify-center text-text-primary hover:bg-white/10 transition"
+                className="w-9 h-9 rounded-full lg-btn-glass flex items-center justify-center"
               >
                 <MoreVertical className="w-4 h-4" />
               </button>
@@ -671,13 +671,13 @@ export const PlaylistDetailView: React.FC = () => {
                 <div
                   role="menu"
                   aria-label="Playlist options"
-                  className="absolute right-0 sm:left-0 mt-2 w-56 bg-[#18181b] border border-hairline rounded-card shadow-2xl p-1.5 z-40 space-y-0.5 text-left"
+                  className="absolute right-0 sm:left-0 mt-2 w-56 lg-menu rounded-card p-1.5 z-40 space-y-0.5 text-left"
                 >
                   <button
                     type="button"
                     role="menuitem"
                     onClick={handlePlayAll}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-control text-xs text-text-primary hover:bg-white/10 transition"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-control text-xs lg-menu-item"
                   >
                     <Play className="w-3.5 h-3.5 text-accent" />
                     <span>Play Now</span>
@@ -686,7 +686,7 @@ export const PlaylistDetailView: React.FC = () => {
                     type="button"
                     role="menuitem"
                     onClick={handlePlayNextPlaylist}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-control text-xs text-text-primary hover:bg-white/10 transition"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-control text-xs lg-menu-item"
                   >
                     <ListPlus className="w-3.5 h-3.5 text-text-muted" />
                     <span>Play Next</span>
@@ -695,7 +695,7 @@ export const PlaylistDetailView: React.FC = () => {
                     type="button"
                     role="menuitem"
                     onClick={handleAddPlaylistToQueue}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-control text-xs text-text-primary hover:bg-white/10 transition"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-control text-xs lg-menu-item"
                   >
                     <ListEnd className="w-3.5 h-3.5 text-text-muted" />
                     <span>Add to Queue</span>
@@ -704,7 +704,7 @@ export const PlaylistDetailView: React.FC = () => {
                     type="button"
                     role="menuitem"
                     onClick={() => void handleAddPlaylistToLiked()}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-control text-xs text-text-primary hover:bg-white/10 transition"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-control text-xs lg-menu-item"
                   >
                     <Heart className="w-3.5 h-3.5 text-accent" />
                     <span>Add to Liked Songs</span>
@@ -713,7 +713,7 @@ export const PlaylistDetailView: React.FC = () => {
                     type="button"
                     role="menuitem"
                     onClick={() => void handleSharePlaylist()}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-control text-xs text-text-primary hover:bg-white/10 transition"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-control text-xs lg-menu-item"
                   >
                     <Share2 className="w-3.5 h-3.5 text-text-muted" />
                     <span>Share</span>
@@ -754,7 +754,7 @@ export const PlaylistDetailView: React.FC = () => {
                 setSongSearchQuery('');
                 setIsAddSongsOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110 transition"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-control bg-accent text-accent-contrast text-xs font-semibold hover:brightness-110 transition"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Songs</span>
@@ -846,7 +846,7 @@ export const PlaylistDetailView: React.FC = () => {
                         type="button"
                         disabled={idx === 0}
                         onClick={() => void reorderPlaylistSongs(playlist.id, idx, idx - 1)}
-                        className="p-1 rounded hover:bg-white/10 text-text-muted hover:text-text-primary disabled:opacity-25"
+                        className="p-1 rounded hover:bg-surface-hover text-text-muted hover:text-text-primary disabled:opacity-25"
                         title="Move up"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
@@ -855,7 +855,7 @@ export const PlaylistDetailView: React.FC = () => {
                         type="button"
                         disabled={idx === playlistSongs.length - 1}
                         onClick={() => void reorderPlaylistSongs(playlist.id, idx, idx + 1)}
-                        className="p-1 rounded hover:bg-white/10 text-text-muted hover:text-text-primary disabled:opacity-25"
+                        className="p-1 rounded hover:bg-surface-hover text-text-muted hover:text-text-primary disabled:opacity-25"
                         title="Move down"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
@@ -880,13 +880,13 @@ export const PlaylistDetailView: React.FC = () => {
       {/* Edit Playlist Modal (Name, Description, Cover, Reorder/Remove Songs, Save/Cancel) */}
       {isEditModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 lg-modal-scrim flex items-center justify-center p-4"
           onClick={() => setIsEditModalOpen(false)}
         >
           <form
             onSubmit={handleSaveEdit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[90vh] flex flex-col bg-[#18181b] border border-hairline rounded-card shadow-2xl overflow-hidden text-left"
+            className="w-full max-w-lg max-h-[90vh] flex flex-col lg-modal rounded-card overflow-hidden text-left"
           >
             <div className="flex items-center justify-between px-5 py-4 border-b border-hairline">
               <h3 className="text-sm font-semibold text-text-primary">
@@ -895,7 +895,7 @@ export const PlaylistDetailView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsEditModalOpen(false)}
-                className="p-1 rounded-control text-text-muted hover:text-text-primary hover:bg-white/10"
+                className="p-1 rounded-control text-text-muted hover:text-text-primary hover:bg-surface-hover"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1085,7 +1085,7 @@ export const PlaylistDetailView: React.FC = () => {
               <button
                 type="submit"
                 disabled={isSavingEdit || !editName.trim()}
-                className="px-4 py-1.5 rounded-control bg-accent text-black text-xs font-bold hover:brightness-110 disabled:opacity-50"
+                className="px-4 py-1.5 rounded-control bg-accent text-accent-contrast text-xs font-bold hover:brightness-110 disabled:opacity-50"
               >
                 {isSavingEdit ? 'Saving...' : 'Save Changes'}
               </button>
@@ -1097,12 +1097,12 @@ export const PlaylistDetailView: React.FC = () => {
       {/* Add Multiple Songs Modal */}
       {isAddSongsOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 lg-modal-scrim flex items-center justify-center p-4"
           onClick={() => setIsAddSongsOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl max-h-[85vh] flex flex-col bg-[#18181b] border border-hairline rounded-card shadow-2xl overflow-hidden text-left"
+            className="w-full max-w-xl max-h-[85vh] flex flex-col lg-modal rounded-card overflow-hidden text-left"
           >
             <div className="flex items-center justify-between px-5 py-4 border-b border-hairline">
               <div>
@@ -1112,7 +1112,7 @@ export const PlaylistDetailView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsAddSongsOpen(false)}
-                className="p-1 rounded-control text-text-muted hover:text-text-primary hover:bg-white/10"
+                className="p-1 rounded-control text-text-muted hover:text-text-primary hover:bg-surface-hover"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1127,7 +1127,7 @@ export const PlaylistDetailView: React.FC = () => {
                   value={songSearchQuery}
                   onChange={(e) => setSongSearchQuery(e.target.value)}
                   placeholder="Search library or online songs..."
-                  className="w-full pl-9 pr-9 py-2 rounded-control bg-surface border border-hairline text-xs text-text-primary focus:outline-none focus:border-accent"
+                  className="w-full pl-9 pr-9 py-2 rounded-control lg-input text-xs"
                 />
                 {isSearchingOnline && (
                   <Loader2 className="w-4 h-4 text-accent animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
@@ -1153,14 +1153,14 @@ export const PlaylistDetailView: React.FC = () => {
                     className={`flex items-center justify-between gap-3 px-4 py-2.5 ${
                       alreadyIn
                         ? 'opacity-50 cursor-default'
-                        : 'cursor-pointer hover:bg-white/5'
+                        : 'cursor-pointer hover:bg-surface-hover/70'
                     } ${isSelected ? 'bg-accent/10' : ''}`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
                         className={`w-5 h-5 rounded border flex items-center justify-center shrink-0 ${
                           alreadyIn || isSelected
-                            ? 'bg-accent border-accent text-black'
+                            ? 'bg-accent border-accent text-accent-contrast'
                             : 'border-hairline'
                         }`}
                       >
@@ -1206,7 +1206,7 @@ export const PlaylistDetailView: React.FC = () => {
                   type="button"
                   disabled={selectedAddIds.length === 0 || isAddingSongs}
                   onClick={() => void handleConfirmAddSongs()}
-                  className="px-4 py-1.5 rounded-control bg-accent text-black text-xs font-bold hover:brightness-110 disabled:opacity-40"
+                  className="px-4 py-1.5 rounded-control lg-btn-accent text-xs font-bold disabled:opacity-40"
                 >
                   {isAddingSongs ? 'Adding...' : `Add Selected (${selectedAddIds.length})`}
                 </button>
@@ -1219,12 +1219,12 @@ export const PlaylistDetailView: React.FC = () => {
       {/* Delete Playlist Confirmation Modal */}
       {isDeleteConfirmOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 lg-modal-scrim flex items-center justify-center p-4"
           onClick={() => setIsDeleteConfirmOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-surface-elevated border border-hairline rounded-card p-5 max-w-sm w-full space-y-4 shadow-2xl"
+            className="lg-modal rounded-card p-5 max-w-sm w-full space-y-4"
           >
             <div className="flex items-center gap-2 text-semantic-error">
               <Trash2 className="w-5 h-5" />

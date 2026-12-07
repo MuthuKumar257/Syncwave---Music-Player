@@ -1,7 +1,9 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { ArtistItem } from '../../api/types';
-import { Colors } from '../../theme/colors';
+import { useThemedStyles } from '../../theme/useThemedStyles';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassCardStyle } from '../../theme/glass';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { ArtistAvatar } from '../common/ArtistAvatar';
@@ -13,6 +15,7 @@ interface ArtistCardProps {
 }
 
 export const ArtistCard: React.FC<ArtistCardProps> = ({ artist, isSelected, onPress }) => {
+  const styles = useThemedStyles(createStyles);
   return (
     <TouchableOpacity
       style={[styles.card, isSelected && styles.selectedCard]}
@@ -50,21 +53,18 @@ export const ArtistCard: React.FC<ArtistCardProps> = ({ artist, isSelected, onPr
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   card: {
+    ...getGlassCardStyle(colors),
     flex: 1,
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
     padding: Spacing.md,
     margin: Spacing.xs,
     minWidth: 100
   },
   selectedCard: {
-    backgroundColor: Colors.surfaceRaised,
-    borderColor: Colors.accent
+    backgroundColor: colors.accentMuted,
+    borderColor: colors.accent
   },
   imageWrapper: {
     position: 'relative',
@@ -72,7 +72,7 @@ const styles = StyleSheet.create({
     height: 60,
     borderRadius: Radius.control,
     overflow: 'hidden',
-    backgroundColor: Colors.surfaceRaised,
+    backgroundColor: colors.surfaceRaised,
     marginBottom: Spacing.sm
   },
   avatar: {
@@ -86,39 +86,39 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: Radius.circle,
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     justifyContent: 'center',
     alignItems: 'center'
   },
   checkText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#000000'
+    color: colors.accentContrast
   },
   name: {
     ...Typography.bodyMedium,
     fontSize: 12,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     textAlign: 'center'
   },
   roleTitle: {
     ...Typography.caption,
     fontSize: 10,
-    color: Colors.accent,
+    color: colors.accent,
     textAlign: 'center',
     marginTop: 1
   },
   languagesText: {
     ...Typography.caption,
     fontSize: 9,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
     marginTop: 1
   },
   knownFor: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     textAlign: 'center',
     marginTop: 2
   }
-});
+} as const);

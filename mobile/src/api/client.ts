@@ -1,13 +1,10 @@
 import axios from 'axios';
-import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+export const DEFAULT_API_BASE_URL = 'https://syncwave-music-player.onrender.com';
+
 const getBaseUrl = (): string => {
-  // Can be overridden via custom endpoint in settings
-  if (Platform.OS === 'android') {
-    return 'http://10.0.2.2:3001';
-  }
-  return 'http://localhost:3001';
+  return process.env.EXPO_PUBLIC_API_URL?.trim() || DEFAULT_API_BASE_URL;
 };
 
 let abortController = new AbortController();
@@ -19,7 +16,7 @@ export const cancelPendingUserRequests = () => {
 
 export const apiClient = axios.create({
   baseURL: getBaseUrl(),
-  timeout: 15000,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json'
   }

@@ -364,7 +364,7 @@ export const HomeView: React.FC = () => {
         !preferencesLoadFailed &&
         !hasCompletedOnboarding &&
         (feed?.requiresLanguageSelection || (preferences && preferences.preferredLanguages?.length === 0)) && (
-        <div data-testid="language-selection-prompt" className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 rounded-card bg-surface border border-accent/40 shadow-lg">
+        <div data-testid="language-selection-prompt" className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 rounded-card lg-panel border-accent/40">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-accent">
               <Sparkles className="w-4 h-4" />
@@ -376,7 +376,7 @@ export const HomeView: React.FC = () => {
           </div>
           <button
             onClick={openOnboarding}
-            className="flex items-center gap-2 px-4 py-2 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110 transition shadow-sm shrink-0"
+            className="flex items-center gap-2 px-4 py-2 rounded-control lg-btn-accent text-xs font-semibold shrink-0"
           >
             <span>Choose Languages &amp; Taste</span>
           </button>
@@ -402,7 +402,7 @@ export const HomeView: React.FC = () => {
         {recommendedForYou.length > 0 && (
           <button
             onClick={() => handlePlayTracksAt(recommendedForYou, 0)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110 transition shadow-subtle tap-press"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-control lg-btn-accent text-xs font-semibold tap-press"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             Play Recommended For You
@@ -414,7 +414,7 @@ export const HomeView: React.FC = () => {
       {featuredTrack && (
         <section
           data-section="featured-recommendation"
-          className="relative overflow-hidden rounded-panel bg-surface border border-hairline p-4 sm:p-5 md:p-6 transition-colors hover:border-hairline-strong select-none"
+          className="relative overflow-hidden rounded-panel lg-panel p-4 sm:p-5 md:p-6 select-none"
         >
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6 relative z-10">
             {/* Real Artwork with Hover Play Trigger */}
@@ -431,7 +431,7 @@ export const HomeView: React.FC = () => {
                 title={`Play ${featuredTrack.title}`}
                 aria-label={`Play ${featuredTrack.title}`}
               >
-                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-accent text-black flex items-center justify-center shadow-subtle">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full lg-btn-accent flex items-center justify-center">
                   <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current ml-0.5" />
                 </div>
               </button>
@@ -469,7 +469,7 @@ export const HomeView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handlePlayTracksAt([featuredTrack], 0)}
-                  className="flex items-center gap-2 px-3.5 py-1.5 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110 transition shadow-subtle tap-press"
+                  className="flex items-center gap-2 px-3.5 py-1.5 rounded-control lg-btn-accent text-xs font-semibold tap-press"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>Play Now</span>
@@ -522,7 +522,7 @@ export const HomeView: React.FC = () => {
             <button
               type="button"
               onClick={openOnboarding}
-              className="px-4 py-2 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110"
+              className="px-4 py-2 rounded-control bg-accent text-accent-contrast text-xs font-semibold hover:brightness-110"
             >
               Choose Languages
             </button>
@@ -577,7 +577,7 @@ export const HomeView: React.FC = () => {
                     <div className="relative aspect-square rounded-control overflow-hidden bg-surface-elevated">
                       <ArtworkImage src={mix.coverUrl} alt={mix.title} />
                       <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center text-black shadow-lg">
+                        <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center text-accent-contrast shadow-lg">
                           <Play className="w-5 h-5 fill-black ml-0.5" />
                         </div>
                       </div>
@@ -958,11 +958,11 @@ export const HomeView: React.FC = () => {
       {/* SEE ALL MODAL WITH PAGINATION */}
       {seeAllModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 lg-modal-scrim flex items-center justify-center p-4"
           onClick={() => setSeeAllModal(null)}
         >
           <div
-            className="w-full max-w-4xl max-h-[86vh] rounded-card bg-surface border border-hairline flex flex-col overflow-hidden shadow-2xl"
+            className="w-full max-w-4xl max-h-[86vh] rounded-card lg-modal flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-5 py-4 border-b border-hairline">
@@ -976,7 +976,7 @@ export const HomeView: React.FC = () => {
                 {seeAllModal.kind === 'TRACKS' && seeAllModal.tracks.length > 0 && (
                   <button
                     onClick={() => handlePlayTracksAt(seeAllModal.tracks, 0)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-control lg-btn-accent text-xs font-semibold"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
                     Play All
@@ -1104,12 +1104,12 @@ export const HomeView: React.FC = () => {
       {/* ARTIST DETAIL MODAL (Songs & Albums) */}
       {selectedArtist && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 lg-modal-scrim flex items-center justify-center p-4"
           onClick={() => setSelectedArtist(null)}
         >
           <div
             data-testid="artist-detail-modal"
-            className="w-full max-w-3xl max-h-[88vh] rounded-card bg-surface border border-hairline flex flex-col overflow-hidden shadow-2xl"
+            className="w-full max-w-3xl max-h-[88vh] rounded-card lg-modal flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex flex-wrap items-center gap-4 p-5 border-b border-hairline bg-surface-elevated/50">
@@ -1140,7 +1140,7 @@ export const HomeView: React.FC = () => {
                 {selectedArtist.tracks.length > 0 && (
                   <button
                     onClick={() => handlePlayTracksAt(selectedArtist.tracks, 0)}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110"
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-control lg-btn-accent text-xs font-semibold"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
                     Play All
@@ -1173,7 +1173,7 @@ export const HomeView: React.FC = () => {
                       >
                         <div className="aspect-square rounded-control overflow-hidden bg-surface mb-2 relative">
                           <ArtworkImage src={album.artworkUrl} alt={album.name} className="w-full h-full object-cover" />
-                          <span className="absolute right-1.5 bottom-1.5 w-7 h-7 rounded-control bg-accent text-black flex items-center justify-center shadow">
+                          <span className="absolute right-1.5 bottom-1.5 w-7 h-7 rounded-control lg-btn-accent flex items-center justify-center">
                             <Play className="w-3 h-3 fill-current ml-0.5" />
                           </span>
                         </div>
@@ -1225,7 +1225,7 @@ export const HomeView: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handlePlayTracksAt(selectedArtist.tracks, idx)}
-                          className="p-1.5 rounded-full hover:bg-white/10 text-accent flex-shrink-0"
+                          className="p-1.5 rounded-full hover:bg-surface-hover text-accent flex-shrink-0"
                           aria-label="Play song"
                         >
                           <Play className="w-4 h-4 fill-current" />
@@ -1244,12 +1244,12 @@ export const HomeView: React.FC = () => {
       {/* MOOD COLLECTION MODAL */}
       {selectedMood && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 lg-modal-scrim flex items-center justify-center p-4"
           onClick={() => setSelectedMood(null)}
         >
           <div
             data-testid="mood-detail-modal"
-            className="w-full max-w-3xl max-h-[88vh] rounded-card bg-surface border border-hairline flex flex-col overflow-hidden shadow-2xl"
+            className="w-full max-w-3xl max-h-[88vh] rounded-card lg-modal flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="relative h-44 overflow-hidden flex items-end p-5">
@@ -1280,7 +1280,7 @@ export const HomeView: React.FC = () => {
                 {selectedMood.tracks.length > 0 && (
                   <button
                     onClick={() => handlePlayTracksAt(selectedMood.tracks, 0)}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-control lg-btn-accent text-xs font-semibold"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
                     Play All ({selectedMood.tracks.length})
@@ -1324,7 +1324,7 @@ export const HomeView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handlePlayTracksAt(selectedMood.tracks, idx)}
-                      className="p-1.5 rounded-full hover:bg-white/10 text-accent flex-shrink-0"
+                      className="p-1.5 rounded-full hover:bg-surface-hover text-accent flex-shrink-0"
                       aria-label="Play song"
                     >
                       <Play className="w-4 h-4 fill-current" />

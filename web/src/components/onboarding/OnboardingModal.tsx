@@ -271,24 +271,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 md:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-3xl max-h-[92vh] flex flex-col bg-[#141415] border border-[rgba(237,237,237,0.08)] rounded-[14px] shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 md:p-6 lg-modal-scrim animate-in fade-in duration-200">
+      <div className="relative w-full max-w-3xl max-h-[92vh] flex flex-col lg-modal rounded-card overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-[rgba(237,237,237,0.08)] bg-[#141415]/90 gap-2">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-hairline gap-2">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[8px] bg-[#19191B] border border-[rgba(237,237,237,0.08)] flex items-center justify-center text-[#F59E0B] shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[8px] lg-card flex items-center justify-center text-accent shrink-0">
               {step === 1 ? <Globe2 className="w-4 h-4 sm:w-5 sm:h-5" /> : step === 2 ? <Users className="w-4 h-4 sm:w-5 sm:h-5" /> : <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <h2 className="text-sm sm:text-base font-semibold text-[#EDEDED] truncate">
+                <h2 className="text-sm sm:text-base font-semibold text-text-primary truncate">
                   {step === 1 ? 'Music Languages' : step === 2 ? 'Artists & Directors' : 'Genres & Moods'}
                 </h2>
-                <span className="text-[10px] sm:text-[11px] font-mono px-1.5 sm:px-2 py-0.5 rounded-[4px] bg-[#19191B] text-[#A1A1A6] border border-[rgba(237,237,237,0.08)] shrink-0">
+                <span className="text-[10px] sm:text-[11px] font-mono px-1.5 sm:px-2 py-0.5 rounded-[6px] lg-chip shrink-0">
                   Step {step}/3
                 </span>
               </div>
-              <p className="text-[11px] sm:text-xs text-[#A1A1A6] truncate">
+              <p className="text-[11px] sm:text-xs text-text-secondary truncate">
                 {step === 1
                   ? 'Choose your primary music languages to tailor your discovery feed'
                   : step === 2
@@ -299,7 +299,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
           </div>
           <button
             onClick={handleSkip}
-            className="p-1.5 rounded-[8px] text-[#85858B] hover:text-[#EDEDED] hover:bg-[#19191B] transition-colors shrink-0"
+            className="p-1.5 rounded-[8px] text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors shrink-0"
             title="Skip onboarding"
             aria-label="Skip onboarding"
           >
@@ -315,7 +315,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
             /* ========================================================= */
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#A1A1A6]">
+                <span className="text-xs text-text-secondary">
                   Select one or more languages ({selectedLanguages.length} selected)
                 </span>
               </div>
@@ -329,22 +329,22 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
                       onClick={() => toggleLanguage(lang.code)}
                       className={`relative flex flex-col items-start p-4 rounded-[12px] text-left transition-all border ${
                         isSelected
-                          ? 'bg-[#19191B] border-[#F59E0B] shadow-[0_0_12px_rgba(245,158,11,0.15)]'
-                          : 'bg-[#141415] border-[rgba(237,237,237,0.08)] hover:bg-[#19191B] hover:border-[rgba(237,237,237,0.15)]'
+                          ? 'lg-chip-active shadow-subtle'
+                          : 'lg-card'
                       }`}
                     >
                       <div className="w-full flex items-center justify-between mb-1">
-                        <span className="text-base font-semibold text-[#EDEDED]">{lang.name}</span>
+                        <span className="text-base font-semibold text-text-primary">{lang.name}</span>
                         {isSelected ? (
-                          <div className="w-5 h-5 rounded-full bg-[#F59E0B] text-black flex items-center justify-center">
+                          <div className="w-5 h-5 rounded-full bg-accent text-accent-contrast flex items-center justify-center">
                             <Check className="w-3.5 h-3.5 stroke-[3]" />
                           </div>
                         ) : (
-                          <div className="w-5 h-5 rounded-full border border-[rgba(237,237,237,0.2)]" />
+                          <div className="w-5 h-5 rounded-full border border-hairlineLight" />
                         )}
                       </div>
-                      <span className="text-sm font-medium text-[#F59E0B]/90 mb-1">{lang.nativeName}</span>
-                      <span className="text-[11px] text-[#85858B] line-clamp-1">{lang.subtitle}</span>
+                      <span className="text-sm font-medium text-accent-text mb-1">{lang.nativeName}</span>
+                      <span className="text-[11px] text-text-muted line-clamp-1">{lang.subtitle}</span>
                     </button>
                   );
                 })}
@@ -356,18 +356,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
             /* ========================================================= */
             <div className="space-y-5">
               {/* Top Controls: Filter Pills and Search */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-2 rounded-[10px] bg-[#19191B] border border-[rgba(237,237,237,0.08)]">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-2 rounded-[10px] lg-panel">
                 {/* Filter Tabs */}
-                <div className="flex items-center gap-1.5 p-1 bg-[#141415] rounded-[8px] border border-[rgba(237,237,237,0.08)] overflow-x-auto scrollbar-none">
+                <div className="flex items-center gap-1.5 p-1 bg-surface-deepest/60 rounded-[8px] border border-hairline overflow-x-auto scrollbar-none">
                   <button
                     onClick={() => setActiveTab('ALL')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-medium transition-all shrink-0 ${
                       activeTab === 'ALL'
-                        ? 'bg-[#232325] text-[#EDEDED] shadow-sm'
-                        : 'text-[#85858B] hover:text-[#EDEDED]'
+                        ? 'lg-chip-active'
+                        : 'text-text-muted hover:text-text-primary'
                     }`}
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-[#F59E0B]" />
+                    <Sparkles className="w-3.5 h-3.5 text-accent" />
                     <span>All Artists</span>
                   </button>
 
@@ -375,11 +375,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
                     onClick={() => setActiveTab('DIRECTORS')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-medium transition-all shrink-0 ${
                       activeTab === 'DIRECTORS'
-                        ? 'bg-[#232325] text-[#EDEDED] shadow-sm'
-                        : 'text-[#85858B] hover:text-[#EDEDED]'
+                        ? 'lg-chip-active'
+                        : 'text-text-muted hover:text-text-primary'
                     }`}
                   >
-                    <Music2 className="w-3.5 h-3.5 text-[#F59E0B]" />
+                    <Music2 className="w-3.5 h-3.5 text-accent" />
                     <span>Music Directors</span>
                   </button>
 
@@ -387,29 +387,29 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
                     onClick={() => setActiveTab('SINGERS')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-medium transition-all shrink-0 ${
                       activeTab === 'SINGERS'
-                        ? 'bg-[#232325] text-[#EDEDED] shadow-sm'
-                        : 'text-[#85858B] hover:text-[#EDEDED]'
+                        ? 'lg-chip-active'
+                        : 'text-text-muted hover:text-text-primary'
                     }`}
                   >
-                    <Mic2 className="w-3.5 h-3.5 text-[#F59E0B]" />
+                    <Mic2 className="w-3.5 h-3.5 text-accent" />
                     <span>Singers</span>
                   </button>
                 </div>
 
                 {/* Search Bar */}
                 <div className="relative flex-1 max-w-xs">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#85858B]" />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted" />
                   <input
                     type="text"
                     placeholder="Search artists, composers, movies..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-9 pr-3 py-1.5 rounded-[8px] bg-[#141415] border border-[rgba(237,237,237,0.08)] text-xs text-[#EDEDED] placeholder-[#85858B] focus:outline-none focus:border-[#F59E0B]"
+                    className="w-full pl-9 pr-3 py-1.5 rounded-[8px] lg-input text-xs"
                   />
                   {searchQuery && (
                     <button
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#85858B] hover:text-[#EDEDED]"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -420,14 +420,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
                 <div className="flex items-center gap-2">
                   <button
                     onClick={handleSelectAllCurrentView}
-                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-[8px] text-[11px] font-medium text-[#A1A1A6] hover:text-[#EDEDED] hover:bg-[#141415] transition-colors"
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-[8px] text-[11px] font-medium lg-chip"
                   >
-                    <CheckCheck className="w-3 h-3 text-[#F59E0B]" />
+                    <CheckCheck className="w-3 h-3 text-accent" />
                     <span>Select All</span>
                   </button>
                   <button
                     onClick={handleClearAllCurrentView}
-                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-[8px] text-[11px] font-medium text-[#85858B] hover:text-red-400 hover:bg-[#141415] transition-colors"
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-[8px] text-[11px] font-medium text-text-muted hover:text-semantic-error transition-colors"
                   >
                     <RotateCcw className="w-3 h-3" />
                     <span>Clear</span>
@@ -436,19 +436,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
               </div>
 
               {/* Status Badge */}
-              <div className="flex items-center justify-between text-xs text-[#85858B] px-1">
+              <div className="flex items-center justify-between text-xs text-text-muted px-1">
                 <span>
                   Showing {filteredArtists.length} artists in {selectedLanguages.join(', ')}
                 </span>
-                <span className="text-[#F59E0B] font-medium tabular-nums">
+                <span className="text-accent-text font-medium tabular-nums">
                   {selectedArtists.length} Artists Selected
                 </span>
               </div>
 
               {/* Artist Card Grid with Real Online Artist Photos */}
               {isLoadingArtists ? (
-                <div className="py-12 flex flex-col items-center justify-center text-[#85858B] space-y-2">
-                  <div className="w-6 h-6 border-2 border-[#F59E0B] border-t-transparent rounded-full animate-spin" />
+                <div className="py-12 flex flex-col items-center justify-center text-text-muted space-y-2">
+                  <div className="w-6 h-6 border-2 border-accent border-t-transparent rounded-full animate-spin" />
                   <span className="text-xs">Loading artists catalog...</span>
                 </div>
               ) : (
@@ -462,11 +462,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
                           onClick={() => toggleArtist(artist.name)}
                           className={`group relative flex flex-col items-center p-3 rounded-[12px] border text-center transition-all ${
                             isSelected
-                              ? 'bg-[#19191B] border-[#F59E0B] shadow-[0_0_10px_rgba(245,158,11,0.15)]'
-                              : 'bg-[#141415] border-[rgba(237,237,237,0.08)] hover:bg-[#19191B] hover:border-[rgba(237,237,237,0.15)]'
+                              ? 'lg-chip-active shadow-subtle'
+                              : 'lg-card'
                           }`}
                         >
-                          <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full overflow-hidden mb-2.5 bg-[#232325] border border-[rgba(237,237,237,0.1)] shadow-inner">
+                          <div className="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full overflow-hidden mb-2.5 bg-surface-elevated border border-hairline shadow-inner">
                             <ArtworkImage
                               src={artist.imageUrl}
                               alt={artist.name}
@@ -474,23 +474,23 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             />
                             {isSelected && (
-                              <div className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#F59E0B] text-black flex items-center justify-center shadow-md">
+                              <div className="absolute top-1 right-1 w-5 h-5 rounded-full bg-accent text-accent-contrast flex items-center justify-center shadow-md">
                                 <Check className="w-3.5 h-3.5 stroke-[3]" />
                               </div>
                             )}
                           </div>
-                          <span className="text-xs font-semibold text-[#EDEDED] line-clamp-1 mb-0.5">
+                          <span className="text-xs font-semibold text-text-primary line-clamp-1 mb-0.5">
                             {artist.name}
                           </span>
-                          <span className="text-[10px] text-[#F59E0B]/80 font-medium line-clamp-1 mb-0.5">
+                          <span className="text-[10px] text-accent-text font-medium line-clamp-1 mb-0.5">
                             {artist.roleTitle || (artist.role === 'DIRECTOR' ? 'Music Director' : 'Playback Singer')}
                           </span>
                           {artist.languages && artist.languages.length > 0 && (
-                            <span className="text-[9px] text-[#A1A1A6] line-clamp-1 mb-0.5">
+                            <span className="text-[9px] text-text-secondary line-clamp-1 mb-0.5">
                               {artist.languages.slice(0, 3).join(' • ')}
                             </span>
                           )}
-                          <span className="text-[10px] text-[#85858B] line-clamp-1">
+                          <span className="text-[10px] text-text-muted line-clamp-1">
                             {artist.knownFor?.slice(0, 2).join(', ') || ''}
                           </span>
                         </button>
@@ -502,7 +502,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
                     <div className="pt-2 text-center">
                       <button
                         onClick={() => setViewAll(!viewAll)}
-                        className="text-xs text-[#F59E0B] hover:underline font-medium"
+                        className="text-xs text-accent-text hover:underline font-medium"
                       >
                         {viewAll ? 'Show Less' : `View All (${allArtists.length}) Artists`}
                       </button>
@@ -520,10 +520,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Music2 className="w-4 h-4 text-[#F59E0B]" />
-                    <h3 className="text-sm font-semibold text-[#EDEDED]">Preferred Genres</h3>
+                    <Music2 className="w-4 h-4 text-accent" />
+                    <h3 className="text-sm font-semibold text-text-primary">Preferred Genres</h3>
                   </div>
-                  <span className="text-xs text-[#85858B] tabular-nums font-mono">
+                  <span className="text-xs text-text-muted tabular-nums font-mono">
                     {selectedGenres.length} Selected
                   </span>
                 </div>
@@ -537,21 +537,21 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
                         onClick={() => toggleGenre(g.id)}
                         className={`flex flex-col items-start p-3.5 rounded-[12px] text-left transition-all border ${
                           isSelected
-                            ? 'bg-[#19191B] border-[#F59E0B] shadow-[0_0_10px_rgba(245,158,11,0.15)]'
-                            : 'bg-[#141415] border-[rgba(237,237,237,0.08)] hover:bg-[#19191B] hover:border-[rgba(237,237,237,0.15)]'
+                            ? 'lg-chip-active shadow-subtle'
+                            : 'lg-card'
                         }`}
                       >
                         <div className="w-full flex items-center justify-between mb-1">
-                          <span className="text-xs font-semibold text-[#EDEDED]">{g.name}</span>
+                          <span className="text-xs font-semibold text-text-primary">{g.name}</span>
                           {isSelected ? (
-                            <div className="w-4 h-4 rounded-full bg-[#F59E0B] text-black flex items-center justify-center">
+                            <div className="w-4 h-4 rounded-full bg-accent text-accent-contrast flex items-center justify-center">
                               <Check className="w-3 h-3 stroke-[3]" />
                             </div>
                           ) : (
-                            <div className="w-4 h-4 rounded-full border border-[rgba(237,237,237,0.2)]" />
+                            <div className="w-4 h-4 rounded-full border border-hairlineLight" />
                           )}
                         </div>
-                        <span className="text-[10px] text-[#85858B] line-clamp-1">{g.desc}</span>
+                        <span className="text-[10px] text-text-muted line-clamp-1">{g.desc}</span>
                       </button>
                     );
                   })}
@@ -562,10 +562,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#F59E0B]" />
-                    <h3 className="text-sm font-semibold text-[#EDEDED]">Listening Moods</h3>
+                    <Sparkles className="w-4 h-4 text-accent" />
+                    <h3 className="text-sm font-semibold text-text-primary">Listening Moods</h3>
                   </div>
-                  <span className="text-xs text-[#85858B] tabular-nums font-mono">
+                  <span className="text-xs text-text-muted tabular-nums font-mono">
                     {selectedMoods.length} Selected
                   </span>
                 </div>
@@ -579,21 +579,21 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
                         onClick={() => toggleMood(m.id)}
                         className={`flex flex-col items-start p-3.5 rounded-[12px] text-left transition-all border ${
                           isSelected
-                            ? 'bg-[#19191B] border-[#F59E0B] shadow-[0_0_10px_rgba(245,158,11,0.15)]'
-                            : 'bg-[#141415] border-[rgba(237,237,237,0.08)] hover:bg-[#19191B] hover:border-[rgba(237,237,237,0.15)]'
+                            ? 'lg-chip-active shadow-subtle'
+                            : 'lg-card'
                         }`}
                       >
                         <div className="w-full flex items-center justify-between mb-1">
-                          <span className="text-xs font-semibold text-[#EDEDED]">{m.name}</span>
+                          <span className="text-xs font-semibold text-text-primary">{m.name}</span>
                           {isSelected ? (
-                            <div className="w-4 h-4 rounded-full bg-[#F59E0B] text-black flex items-center justify-center">
+                            <div className="w-4 h-4 rounded-full bg-accent text-accent-contrast flex items-center justify-center">
                               <Check className="w-3 h-3 stroke-[3]" />
                             </div>
                           ) : (
-                            <div className="w-4 h-4 rounded-full border border-[rgba(237,237,237,0.2)]" />
+                            <div className="w-4 h-4 rounded-full border border-hairlineLight" />
                           )}
                         </div>
-                        <span className="text-[10px] text-[#85858B] line-clamp-1">{m.desc}</span>
+                        <span className="text-[10px] text-text-muted line-clamp-1">{m.desc}</span>
                       </button>
                     );
                   })}
@@ -604,10 +604,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
         </div>
 
         {/* Fixed Bottom Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-t border-[rgba(237,237,237,0.08)] bg-[#141415]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-t border-hairline">
           <button
             onClick={handleSkip}
-            className="text-xs font-medium text-[#85858B] hover:text-[#EDEDED] transition-colors order-2 sm:order-1 text-center sm:text-left py-1"
+            className="text-xs font-medium text-text-muted hover:text-text-primary transition-colors order-2 sm:order-1 text-center sm:text-left py-1"
           >
             Skip for now
           </button>
@@ -616,7 +616,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
             {step === 2 && (
               <button
                 onClick={() => setStep(1)}
-                className="flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-[8px] text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDED] hover:bg-[#19191B] border border-[rgba(237,237,237,0.08)] transition-colors text-center"
+                className="flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-[8px] text-xs font-medium lg-btn-glass text-center"
               >
                 Back to Languages
               </button>
@@ -625,7 +625,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
             {step === 3 && (
               <button
                 onClick={() => setStep(2)}
-                className="flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-[8px] text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDED] hover:bg-[#19191B] border border-[rgba(237,237,237,0.08)] transition-colors text-center"
+                className="flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-[8px] text-xs font-medium lg-btn-glass text-center"
               >
                 Back to Artists
               </button>
@@ -635,7 +635,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
               <button
                 onClick={() => setStep(2)}
                 disabled={selectedLanguages.length === 0}
-                className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 sm:px-5 py-2 rounded-[8px] text-xs font-semibold bg-[#F59E0B] text-black hover:bg-[#F59E0B]/90 disabled:opacity-50 transition-all shadow-sm"
+                className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 sm:px-5 py-2 rounded-[8px] text-xs font-semibold lg-btn-accent disabled:opacity-50"
               >
                 <span>Continue to Artists</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -644,7 +644,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
               <button
                 onClick={() => setStep(3)}
                 disabled={selectedArtists.length === 0}
-                className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 sm:px-5 py-2 rounded-[8px] text-xs font-semibold bg-[#F59E0B] text-black hover:bg-[#F59E0B]/90 disabled:opacity-50 transition-all shadow-sm"
+                className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 sm:px-5 py-2 rounded-[8px] text-xs font-semibold lg-btn-accent disabled:opacity-50"
               >
                 <span>Continue to Genres</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -652,7 +652,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen: propIs
             ) : (
               <button
                 onClick={handleFinish}
-                className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 sm:px-5 py-2 rounded-[8px] text-xs font-semibold bg-[#F59E0B] text-black hover:bg-[#F59E0B]/90 transition-all shadow-sm"
+                className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 sm:px-5 py-2 rounded-[8px] text-xs font-semibold lg-btn-accent"
               >
                 <span>Save Preferences</span>
                 <Check className="w-3.5 h-3.5 stroke-[3]" />

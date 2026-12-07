@@ -85,7 +85,7 @@ export const MovieSoundtrackCard: React.FC<MovieSoundtrackCardProps> = ({
   };
 
   return (
-    <div className="bg-surface rounded-card border border-hairline overflow-hidden shadow-subtle">
+    <div className="lg-card rounded-card overflow-hidden">
       {/* Movie Banner Header */}
       <div className="p-4 md:p-5 border-b border-hairline flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
         <div className="flex gap-3.5 items-center min-w-0">
@@ -133,7 +133,7 @@ export const MovieSoundtrackCard: React.FC<MovieSoundtrackCardProps> = ({
         <div className="flex items-center gap-2 w-full md:w-auto justify-end">
           <button
             onClick={handlePlayAll}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-primary text-primary-dark text-xs font-medium hover:bg-white transition-colors duration-150"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-control lg-btn-accent text-xs font-semibold"
           >
             <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
             <span>Play all</span>

@@ -9,6 +9,11 @@ import {
   normalizeLanguageList,
   isSongLanguageEligible
 } from '../utils/languageEligibility';
+import {
+  StreamResolverService,
+  inferAudioMimeAndCodec,
+  isAuthorizedPlayableAudioUrl
+} from '../services/audio/streamResolver.service';
 
 const router = Router();
 
@@ -384,6 +389,102 @@ router.post('/library/remove', requireAuth, async (req: AuthenticatedRequest, re
       message: err?.message || 'Failed to remove song from library'
     });
   }
+});
+
+const audioSourceRegistrationSchema = z.object({
+  storageBucket: z.string().trim().min(1).max(120).optional(),
+  storagePath: z.string().trim().min(1).max(500).optional(),
+  directAudioUrl: z.string().trim().url().optional(),
+  mimeType: z.string().trim().min(3).max(80).optional(),
+  codec: z.string().trim().min(2).max(20).optional(),
+  durationMs: z.number().nonnegative().default(0),
+  licenseType: z.string().trim().min(2).max(64).default('LICENSED')
+});
+
+/**
+ * HEAD & GET /api/songs/:id/stream
+ * Streams authorized in-app audio with HTTP Range (206 Partial Content) support for seeking.
+ * Never loads full audio files into server memory and never exposes private Supabase credentials.
+ */
+router.head('/:id/stream', async (req: Request, res: Response): Promise<void> => {
+  const songId = (req.params.id || '').trim();
+  if (!songId) {
+    res.status(400).end();
+    return;
+  }
+  const target = await StreamResolverService.resolvePlayableStream({ songId });
+  if (!target) {
+    res.status(404).end();
+    return;
+  }
+  await StreamResolverService.pipeAudioStream(req, res, target, 'HEAD');
+});
+
+router.get('/:id/stream', async (req: Request, res: Response): Promise<void> => {
+  const songId = (req.params.id || '').trim();
+  if (!songId) {
+    res.status(400).json({ success: false, message: 'Invalid song ID' });
+    return;
+  }
+  const title = typeof req.query.title === 'string' ? req.query.title : undefined;
+  const artist = typeof req.query.artist === 'string' ? req.query.artist : undefined;
+  const target = await StreamResolverService.resolvePlayableStream({ songId, title, artist });
+  if (!target) {
+    res.status(404).json({
+      success: false,
+      code: 'AUDIO_STREAM_UNAVAILABLE',
+      message: 'No authorized audio stream is available for in-app playback of this track.'
+    });
+    return;
+  }
+  await StreamResolverService.pipeAudioStream(req, res, target, 'GET');
+});
+
+/**
+ * POST /api/songs/:id/audio-source
+ * Registers an authorized audio storage reference (Supabase Storage path or licensed HTTPS URL).
+ */
+router.post('/:id/audio-source', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const songId = (req.params.id || '').trim();
+  const parsed = audioSourceRegistrationSchema.safeParse(req.body || {});
+  if (!songId || !parsed.success) {
+    res.status(400).json({ success: false, message: 'Invalid audio source payload' });
+    return;
+  }
+  const { storageBucket, storagePath, directAudioUrl, mimeType, codec, durationMs, licenseType } = parsed.data;
+  if (!storagePath && !directAudioUrl) {
+    res.status(400).json({ success: false, message: 'storagePath or directAudioUrl is required' });
+    return;
+  }
+  if (directAudioUrl && !isAuthorizedPlayableAudioUrl(directAudioUrl)) {
+    res.status(422).json({
+      success: false,
+      message: 'Only authorized direct HTTPS audio files are permitted; third-party webpage or preview URLs are rejected.'
+    });
+    return;
+  }
+
+  const inferred = inferAudioMimeAndCodec(storagePath || directAudioUrl || '', mimeType || '');
+  const { record, storedInSupabase } = await StreamResolverService.upsertSupabaseAudioSource({
+    songId,
+    storageBucket,
+    storagePath,
+    directAudioUrl,
+    mimeType: mimeType || inferred.mimeType,
+    codec: codec || inferred.codec,
+    durationMs,
+    licenseType,
+    isAuthorized: true
+  });
+
+  res.status(201).json({
+    success: true,
+    storedInSupabase,
+    songId: record.songId,
+    streamUrl: StreamResolverService.buildInternalStreamPath(songId),
+    mimeType: record.mimeType,
+    codec: record.codec
+  });
 });
 
 router.get('/:id', (req: Request, res: Response): void => {

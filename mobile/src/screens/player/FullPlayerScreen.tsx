@@ -22,17 +22,26 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { SongMenuButton } from '../../components/common/SongContextMenuModal';
 import { shareSong } from '../../utils/shareUtils';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { useThemedStyles } from '../../theme/useThemedStyles';
+import { getGlassCardStyle, getGlassModalStyle, getGlassPanelStyle, getGlassShadow } from '../../theme/glass';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 
 export const FullPlayerScreen: React.FC = () => {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const {
     currentTrack,
     isPlaying,
+    playbackStatus,
+    playbackError,
     position,
     duration,
+    volume,
+    playbackSpeed,
     queue,
     queueIndex,
     isShuffle,
@@ -47,6 +56,8 @@ export const FullPlayerScreen: React.FC = () => {
     playNext,
     playPrevious,
     seekTo,
+    setVolume,
+    setPlaybackSpeed,
     toggleShuffle,
     toggleRepeat,
     playTrack,
@@ -145,7 +156,7 @@ export const FullPlayerScreen: React.FC = () => {
             style={{ marginRight: 8, padding: 4 }}
             accessibilityLabel="Share Song"
           >
-            <Text style={{ fontSize: 18, color: Colors.textSecondary }}>↗</Text>
+            <Text style={{ fontSize: 18, color: colors.textSecondary }}>↗</Text>
           </TouchableOpacity>
           <SongMenuButton track={currentTrack} context="default" />
           <TouchableOpacity
@@ -187,6 +198,13 @@ export const FullPlayerScreen: React.FC = () => {
               <Text style={styles.songArtist} numberOfLines={1}>
                 {currentTrack.composer || currentTrack.artist}
               </Text>
+              {playbackStatus === 'BUFFERING' || playbackStatus === 'LOADING' ? (
+                <Text style={styles.bufferingNotice}>Buffering audio stream...</Text>
+              ) : playbackError ? (
+                <Text style={styles.errorNotice} numberOfLines={2}>
+                  {playbackError}
+                </Text>
+              ) : null}
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <TouchableOpacity
@@ -195,7 +213,7 @@ export const FullPlayerScreen: React.FC = () => {
                 style={{ marginRight: 8, padding: 6 }}
                 accessibilityLabel={isCurrentFav ? "Remove from favorites" : "Add to favorites"}
               >
-                <Text style={{ fontSize: 22, color: isCurrentFav ? '#EF4444' : Colors.textSecondary }}>
+                <Text style={{ fontSize: 22, color: isCurrentFav ? colors.error : colors.textSecondary }}>
                   {isCurrentFav ? '♥' : '♡'}
                 </Text>
               </TouchableOpacity>
@@ -205,7 +223,7 @@ export const FullPlayerScreen: React.FC = () => {
                 style={{ marginRight: 8, padding: 6 }}
                 accessibilityLabel="Share Song"
               >
-                <Text style={{ fontSize: 18, color: Colors.textSecondary }}>↗</Text>
+                <Text style={{ fontSize: 18, color: colors.textSecondary }}>↗</Text>
               </TouchableOpacity>
               <SongMenuButton track={currentTrack} context="default" />
             </View>
@@ -262,7 +280,48 @@ export const FullPlayerScreen: React.FC = () => {
             <Text style={[styles.modeButton, repeatMode !== 'OFF' && styles.activeModeButton]}>
               {repeatMode === 'ONE' ? '🔂' : '🔁'}
             </Text>
+            {repeatMode !== 'OFF' && (
+              <Text style={styles.repeatBadgeText}>{repeatMode === 'ONE' ? '1' : 'ALL'}</Text>
+            )}
           </TouchableOpacity>
+        </View>
+
+        {/* Playback Speed & Native Volume Bar */}
+        <View style={styles.nativeTuningRow}>
+          <View style={styles.speedChipsRow}>
+            {[0.75, 1, 1.25, 1.5, 2].map((speed) => {
+              const active = Math.abs((playbackSpeed || 1) - speed) < 0.01;
+              return (
+                <TouchableOpacity
+                  key={speed}
+                  onPress={() => void setPlaybackSpeed(speed)}
+                  style={[styles.speedChip, active && styles.speedChipActive]}
+                >
+                  <Text style={[styles.speedChipText, active && styles.speedChipTextActive]}>
+                    {speed}x
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <View style={styles.volumeControlsRow}>
+            <TouchableOpacity
+              onPress={() => void setVolume(Math.max(0, Number((volume - 0.15).toFixed(2))))}
+              style={styles.volumeStepBtn}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            >
+              <Text style={styles.volumeStepText}>🔉 -</Text>
+            </TouchableOpacity>
+            <Text style={styles.volumeLabel}>{Math.round(volume * 100)}%</Text>
+            <TouchableOpacity
+              onPress={() => void setVolume(Math.min(1, Number((volume + 0.15).toFixed(2))))}
+              style={styles.volumeStepBtn}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            >
+              <Text style={styles.volumeStepText}>🔊 +</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <TouchableOpacity
@@ -274,13 +333,13 @@ export const FullPlayerScreen: React.FC = () => {
             paddingVertical: 6,
             borderRadius: Radius.control,
             borderWidth: 1,
-            borderColor: isRemoteMode ? Colors.accent : Colors.hairline,
-            backgroundColor: isRemoteMode ? Colors.accentMuted : Colors.surface,
+            borderColor: isRemoteMode ? colors.accent : colors.hairline,
+            backgroundColor: isRemoteMode ? colors.accentMuted : colors.glassCard,
           }}
         >
           <Text
             style={{
-              color: isRemoteMode ? Colors.accent : Colors.textSecondary,
+              color: isRemoteMode ? colors.accent : colors.textSecondary,
               fontSize: 11,
               fontWeight: '600',
             }}
@@ -353,7 +412,7 @@ export const FullPlayerScreen: React.FC = () => {
               style={styles.upNextEmptyCard}
               onPress={() => setQueueSheetVisible(true)}
             >
-              <ActivityIndicator size="small" color={Colors.accent} style={{ marginRight: 8 }} />
+              <ActivityIndicator size="small" color={colors.accent} style={{ marginRight: 8 }} />
               <Text style={styles.upNextEmptyText}>Generating recommendations...</Text>
             </TouchableOpacity>
           ) : (
@@ -470,8 +529,8 @@ export const FullPlayerScreen: React.FC = () => {
                   <Text style={styles.upcomingSectionTitle}>UPCOMING TRACKS</Text>
                   {isGeneratingQueue ? (
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <ActivityIndicator size="small" color={Colors.accent} style={{ marginRight: 6 }} />
-                      <Text style={[styles.reorderHint, { color: Colors.accent }]}>Loading recommendations...</Text>
+                      <ActivityIndicator size="small" color={colors.accent} style={{ marginRight: 6 }} />
+                      <Text style={[styles.reorderHint, { color: colors.accent }]}>Loading recommendations...</Text>
                     </View>
                   ) : (
                     <Text style={styles.reorderHint}>Tap to play • ▲ ▼ to reorder</Text>
@@ -592,10 +651,10 @@ export const FullPlayerScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: colors.background,
     justifyContent: 'space-between'
   },
   header: {
@@ -607,24 +666,24 @@ const styles = StyleSheet.create({
   },
   headerDismiss: {
     fontSize: 16,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   headerTitleCenter: {
     alignItems: 'center'
   },
   headerNowPlaying: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     letterSpacing: 1
   },
   headerSource: {
     ...Typography.caption,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2
   },
   headerQueue: {
     fontSize: 18,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   scrollBody: {
     flexGrow: 1,
@@ -633,20 +692,25 @@ const styles = StyleSheet.create({
   },
   artworkContainer: {
     alignItems: 'center',
-    paddingHorizontal: Spacing.xxl
+    paddingHorizontal: Spacing.xxl,
+    paddingVertical: Spacing.sm
   },
   heroArtwork: {
     width: '100%',
     aspectRatio: 1,
     maxWidth: 340,
-    borderRadius: Radius.card,
+    borderRadius: Radius.panel,
     borderWidth: 1,
-    borderColor: Colors.hairlineLight,
-    backgroundColor: Colors.surfaceRaised
+    borderColor: colors.hairlineLight,
+    backgroundColor: colors.surfaceRaised,
+    ...getGlassShadow(colors, true)
   },
   detailsContainer: {
-    paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.xxxl
+    ...getGlassPanelStyle(colors),
+    marginHorizontal: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.xl
   },
   titleRow: {
     flexDirection: 'row',
@@ -660,11 +724,11 @@ const styles = StyleSheet.create({
   },
   songTitle: {
     ...Typography.h2,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   songArtist: {
     ...Typography.bodyMedium,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 4
   },
   scrubberContainer: {
@@ -676,13 +740,13 @@ const styles = StyleSheet.create({
   },
   scrubberTrack: {
     height: 4,
-    backgroundColor: Colors.surfaceRaised,
+    backgroundColor: colors.hairlineLight,
     borderRadius: Radius.tag,
     position: 'relative'
   },
   scrubberFill: {
     height: '100%',
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     borderRadius: Radius.tag
   },
   scrubberThumb: {
@@ -691,7 +755,7 @@ const styles = StyleSheet.create({
     width: 14,
     height: 14,
     borderRadius: Radius.circle,
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     marginLeft: -7
   },
   timeRow: {
@@ -701,7 +765,7 @@ const styles = StyleSheet.create({
   },
   timeText: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   controlsRow: {
     flexDirection: 'row',
@@ -716,26 +780,101 @@ const styles = StyleSheet.create({
   activeModeButton: {
     opacity: 1
   },
+  repeatBadgeText: {
+    fontSize: 9,
+    color: colors.accent,
+    textAlign: 'center' as const,
+    fontWeight: '700' as const,
+    marginTop: 1
+  },
+  bufferingNotice: {
+    ...Typography.caption,
+    color: colors.accent,
+    marginTop: 4,
+    fontSize: 11
+  },
+  errorNotice: {
+    ...Typography.caption,
+    color: colors.error,
+    marginTop: 4,
+    fontSize: 11
+  },
+  nativeTuningRow: {
+    marginTop: Spacing.md,
+    gap: Spacing.sm,
+    alignItems: 'center' as const,
+  },
+  speedChipsRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: 6,
+    flexWrap: 'wrap' as const,
+  },
+  speedChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: Radius.control,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.glassCard,
+  },
+  speedChipActive: {
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
+  },
+  speedChipText: {
+    ...Typography.monoSmall,
+    fontSize: 11,
+    color: colors.textSecondary,
+  },
+  speedChipTextActive: {
+    color: colors.accentContrast,
+    fontWeight: '700' as const,
+  },
+  volumeControlsRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: 10,
+  },
+  volumeStepBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radius.control,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.glassCard,
+  },
+  volumeStepText: {
+    ...Typography.caption,
+    color: colors.textPrimary,
+    fontSize: 11,
+    fontWeight: '600' as const,
+  },
+  volumeLabel: {
+    ...Typography.monoSmall,
+    color: colors.textSecondary,
+    fontSize: 11,
+    minWidth: 38,
+    textAlign: 'center' as const,
+  },
   navButton: {
     fontSize: 22,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   playPauseButton: {
     width: 64,
     height: 64,
     borderRadius: Radius.circle,
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: Colors.accent,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 8
+    ...getGlassShadow(colors, true)
   },
   playPauseIcon: {
     fontSize: 22,
-    color: '#000000',
+    color: colors.accentContrast,
     marginLeft: 2
   },
   closeHeader: {
@@ -743,7 +882,7 @@ const styles = StyleSheet.create({
   },
   closeIcon: {
     fontSize: 20,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   emptyContainer: {
     flex: 1,
@@ -752,13 +891,13 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     ...Typography.bodyMedium,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   upNextContainer: {
     marginTop: Spacing.md,
     paddingTop: Spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: Colors.hairline,
+    borderTopColor: colors.hairline,
   },
   upNextHeaderRow: {
     flexDirection: 'row',
@@ -768,29 +907,26 @@ const styles = StyleSheet.create({
   },
   upNextLabel: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 10,
     letterSpacing: 1,
   },
   upNextQueueLink: {
     ...Typography.bodySmall,
-    color: Colors.accent,
+    color: colors.accent,
     fontSize: 11,
   },
   upNextCard: {
+    ...getGlassCardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.card,
     padding: Spacing.sm,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
   },
   upNextArtwork: {
     width: 38,
     height: 38,
     borderRadius: Radius.small,
-    backgroundColor: Colors.surfaceElevated,
+    backgroundColor: colors.surfaceElevated,
   },
   upNextDetails: {
     flex: 1,
@@ -799,17 +935,17 @@ const styles = StyleSheet.create({
   },
   upNextTitle: {
     ...Typography.bodySmall,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontWeight: '600',
   },
   upNextArtist: {
     ...Typography.caption,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontSize: 11,
   },
   upNextDuration: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 11,
   },
   upNextRightArea: {
@@ -821,42 +957,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: Radius.control,
-    backgroundColor: Colors.accentMuted,
+    backgroundColor: colors.accentMuted,
     borderWidth: 1,
-    borderColor: Colors.accent,
+    borderColor: colors.accent,
   },
   upNextPlayButtonText: {
     fontSize: 10,
-    color: Colors.accent,
+    color: colors.accent,
     fontWeight: '700',
   },
   upNextEmptyCard: {
+    ...getGlassCardStyle(colors),
     padding: Spacing.sm,
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
     alignItems: 'center',
   },
   upNextEmptyText: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontStyle: 'italic',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    backgroundColor: colors.scrim,
     justifyContent: 'flex-end',
   },
   modalDismissArea: {
     flex: 1,
   },
   bottomSheetContainer: {
-    backgroundColor: Colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 1,
-    borderTopColor: Colors.hairline,
+    ...getGlassModalStyle(colors),
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
     maxHeight: '80%',
     paddingBottom: Spacing.xl,
   },
@@ -864,7 +995,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: Colors.hairlineLight,
+    backgroundColor: colors.hairlineLight,
     alignSelf: 'center',
     marginTop: 8,
     marginBottom: 4,
@@ -876,17 +1007,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline,
+    borderBottomColor: colors.hairline,
   },
   sheetTitle: {
     ...Typography.title,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: 16,
     fontWeight: '700',
   },
   sheetSubtitle: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 11,
     marginTop: 2,
   },
@@ -904,7 +1035,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(239, 68, 68, 0.3)',
   },
   clearQueueButtonText: {
-    color: '#F87171',
+    color: colors.error,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -912,12 +1043,12 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: Colors.surfaceElevated,
+    backgroundColor: colors.surfaceElevated,
     alignItems: 'center',
     justifyContent: 'center',
   },
   sheetCloseButtonText: {
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -938,7 +1069,7 @@ const styles = StyleSheet.create({
   },
   nowPlayingBadge: {
     ...Typography.monoSmall,
-    color: Colors.accent,
+    color: colors.accent,
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 1,
@@ -946,45 +1077,42 @@ const styles = StyleSheet.create({
   currentTrackCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.accentMuted,
+    backgroundColor: colors.accentMuted,
     borderRadius: Radius.card,
     padding: Spacing.sm,
     borderWidth: 1,
-    borderColor: Colors.accent,
+    borderColor: colors.accent,
   },
   currentTrackTitle: {
     ...Typography.bodySmall,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontWeight: '700',
   },
   upcomingSectionTitle: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 1,
   },
   reorderHint: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 10,
   },
   queueItemRow: {
+    ...getGlassCardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surfaceElevated,
-    borderRadius: Radius.card,
     padding: 8,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
     marginBottom: 6,
   },
   queueItemRowCurrent: {
-    borderColor: Colors.accent,
-    backgroundColor: Colors.accentMuted,
+    borderColor: colors.accent,
+    backgroundColor: colors.accentMuted,
   },
   queueItemRowNext: {
-    borderColor: Colors.hairlineLight,
+    borderColor: colors.hairlineLight,
   },
   reorderButtonsCol: {
     flexDirection: 'column',
@@ -994,11 +1122,11 @@ const styles = StyleSheet.create({
   },
   reorderArrow: {
     fontSize: 11,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     paddingVertical: 1,
   },
   reorderArrowDisabled: {
-    color: Colors.hairlineLight,
+    color: colors.hairlineLight,
     opacity: 0.3,
   },
   queueItemClickableArea: {
@@ -1010,7 +1138,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: Radius.small,
-    backgroundColor: Colors.surface,
+    backgroundColor: colors.surface,
   },
   queueItemDetails: {
     flex: 1,
@@ -1024,16 +1152,16 @@ const styles = StyleSheet.create({
   },
   queueItemTitle: {
     ...Typography.bodySmall,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '600',
     flexShrink: 1,
   },
   queueItemTitleCurrent: {
-    color: Colors.accent,
+    color: colors.accent,
   },
   upNextBadge: {
-    backgroundColor: Colors.accentMuted,
-    borderColor: Colors.accent,
+    backgroundColor: colors.accentMuted,
+    borderColor: colors.accent,
     borderWidth: 1,
     borderRadius: 3,
     paddingHorizontal: 4,
@@ -1041,12 +1169,12 @@ const styles = StyleSheet.create({
   },
   upNextBadgeText: {
     fontSize: 8,
-    color: Colors.accent,
+    color: colors.accent,
     fontWeight: '700',
   },
   queueItemArtist: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 10,
     marginTop: 1,
   },
@@ -1057,27 +1185,24 @@ const styles = StyleSheet.create({
   },
   queueItemDuration: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 10,
   },
   removeQueueButton: {
     padding: 4,
   },
   removeQueueButtonText: {
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 12,
   },
   emptyQueueBox: {
+    ...getGlassCardStyle(colors),
     padding: Spacing.xl,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.surfaceElevated,
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
   },
   emptyQueueText: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
   },
-});
+} as const);

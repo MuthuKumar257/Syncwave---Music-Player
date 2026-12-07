@@ -11,12 +11,13 @@ export const Spacing = {
 } as const;
 
 export const Radius = {
-  card: 14,
-  control: 8,
+  card: 16,
+  panel: 20,
+  control: 10,
   tag: 6,
-  avatar: 8,
+  avatar: 10,
   small: 6,
-  md: 8,
+  md: 10,
   pill: 9999,
   full: 9999,
   circle: 9999

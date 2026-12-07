@@ -189,7 +189,7 @@ export const LoginView: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/profile')}
-              className="flex-1 h-10 rounded-control bg-accent text-black font-semibold text-sm hover:brightness-110 transition"
+              className="flex-1 h-10 rounded-control lg-btn-accent font-semibold text-sm"
             >
               Open Profile
             </button>
@@ -221,7 +221,7 @@ export const LoginView: React.FC = () => {
           </p>
         </div>
 
-        <div className="rounded-card bg-surface border border-hairline p-4 sm:p-6 md:p-7 space-y-5">
+        <div className="rounded-card lg-panel p-4 sm:p-6 md:p-7 space-y-5">
           {showForgotPassword ? (
             <div className="space-y-4">
               <div className="flex items-center gap-2">
@@ -241,15 +241,15 @@ export const LoginView: React.FC = () => {
               </div>
 
               {resetError && (
-                <div className="rounded-control border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200 flex items-start gap-2.5">
-                  <ShieldAlert className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <div className="rounded-control border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-semantic-error flex items-start gap-2.5">
+                  <ShieldAlert className="w-4 h-4 text-semantic-error shrink-0 mt-0.5" />
                   <p>{resetError}</p>
                 </div>
               )}
 
               {resetSuccess && (
-                <div className="rounded-control border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200 flex items-start gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div className="rounded-control border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-semantic-success flex items-start gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-semantic-success shrink-0 mt-0.5" />
                   <p>{resetSuccess}</p>
                 </div>
               )}
@@ -280,7 +280,7 @@ export const LoginView: React.FC = () => {
                   <button
                     type="submit"
                     disabled={resetSubmitting || !resetEmail.trim()}
-                    className="w-full h-10 rounded-control bg-accent text-black font-semibold text-sm hover:brightness-110 transition disabled:opacity-50"
+                    className="w-full h-10 rounded-control lg-btn-accent font-semibold text-sm disabled:opacity-50"
                   >
                     {resetSubmitting ? 'Sending OTP code...' : 'Send Reset Code'}
                   </button>
@@ -338,7 +338,7 @@ export const LoginView: React.FC = () => {
                   <button
                     type="submit"
                     disabled={resetSubmitting || resetOtp.length !== 6 || resetNewPassword.length < 6}
-                    className="w-full h-10 rounded-control bg-accent text-black font-semibold text-sm hover:brightness-110 transition disabled:opacity-50"
+                    className="w-full h-10 rounded-control bg-accent text-accent-contrast font-semibold text-sm hover:brightness-110 transition disabled:opacity-50"
                   >
                     {resetSubmitting ? 'Updating password...' : 'Update Password & Sign In'}
                   </button>
@@ -476,7 +476,7 @@ export const LoginView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full h-10 rounded-control bg-accent text-black font-semibold text-sm hover:brightness-110 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full h-10 rounded-control bg-accent text-accent-contrast font-semibold text-sm hover:brightness-110 transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting ? 'Verifying & sending OTP...' : 'Continue with OTP'}
                 </button>

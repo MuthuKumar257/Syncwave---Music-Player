@@ -8,7 +8,9 @@ import {
   TouchableWithoutFeedback
 } from 'react-native';
 import { usePlayerStore } from '../../store/usePlayerStore';
-import { Colors } from '../../theme/colors';
+import { ThemeColors } from '../../theme/tokens';
+import { useThemedStyles } from '../../theme/useThemedStyles';
+import { getGlassCardStyle, getGlassModalStyle } from '../../theme/glass';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 
@@ -30,6 +32,7 @@ const PRESETS = [
 ];
 
 export const SleepTimerModal: React.FC = () => {
+  const styles = useThemedStyles(createStyles);
   const {
     isSleepTimerModalVisible,
     setSleepTimerModalVisible,
@@ -130,21 +133,18 @@ export const SleepTimerModal: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.xl
   },
   modalContent: {
+    ...getGlassModalStyle(colors),
     width: '100%',
     maxWidth: 360,
-    backgroundColor: Colors.surfaceRaised,
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    borderColor: Colors.hairlineLight,
     padding: Spacing.lg
   },
   header: {
@@ -156,57 +156,55 @@ const styles = StyleSheet.create({
   title: {
     ...Typography.h2,
     fontSize: 18,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   subtitle: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginBottom: Spacing.md
   },
   activeBadge: {
-    backgroundColor: Colors.accentMuted,
+    backgroundColor: colors.accentMuted,
     borderRadius: Radius.pill,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 3,
     borderWidth: 1,
-    borderColor: Colors.accent
+    borderColor: colors.accent
   },
   activeBadgeText: {
     fontSize: 11,
     fontWeight: '700',
-    color: Colors.accent,
+    color: colors.accent,
     fontFamily: 'monospace'
   },
   optionsList: {
     gap: 6
   },
   optionItem: {
+    ...getGlassCardStyle(colors),
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.md,
-    borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: Colors.hairline
+    borderRadius: Radius.control
   },
   optionItemSelected: {
-    borderColor: Colors.accent,
-    backgroundColor: Colors.surfaceHover
+    borderColor: colors.accent,
+    backgroundColor: colors.accentMuted
   },
   optionLabel: {
     ...Typography.bodyMedium,
     fontSize: 14,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   optionLabelSelected: {
-    color: Colors.accent,
+    color: colors.accent,
     fontWeight: '600'
   },
   checkmark: {
     fontSize: 14,
-    color: Colors.accent,
+    color: colors.accent,
     fontWeight: '700'
   },
   turnOffButton: {
@@ -219,22 +217,20 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(239, 68, 68, 0.3)'
   },
   turnOffText: {
-    color: '#EF4444',
+    color: colors.error,
     fontSize: 13,
     fontWeight: '600'
   },
   closeButton: {
+    ...getGlassCardStyle(colors),
     marginTop: Spacing.md,
     paddingVertical: Spacing.sm,
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: Colors.hairline
+    borderRadius: Radius.control
   },
   closeButtonText: {
     ...Typography.caption,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '600'
   }
-});
+} as const);

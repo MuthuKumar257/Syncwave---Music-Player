@@ -334,7 +334,12 @@ class PlaybackManager @Inject constructor(
                 }
             }
         }
-        context.registerReceiver(receiver, filter)
+        androidx.core.content.ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
     }
 
     private fun startProgressTracker() {

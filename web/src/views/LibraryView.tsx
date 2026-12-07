@@ -346,7 +346,7 @@ export const LibraryView: React.FC = () => {
         <div className="flex items-center flex-wrap gap-2">
           <button
             onClick={() => handleSelectFolder(musicFolders.length === 0)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent text-black hover:brightness-110 text-xs font-semibold shadow-subtle transition"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent text-accent-contrast hover:brightness-110 text-xs font-semibold shadow-subtle transition"
           >
             <FolderOpen className="w-3.5 h-3.5" />
             <span>Select Music Folder</span>
@@ -410,7 +410,7 @@ export const LibraryView: React.FC = () => {
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => handleSelectFolder(true)}
-              className="px-3.5 py-1.5 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110 transition"
+              className="px-3.5 py-1.5 rounded-control bg-accent text-accent-contrast text-xs font-semibold hover:brightness-110 transition"
             >
               Select Default Folder
             </button>
@@ -536,7 +536,7 @@ export const LibraryView: React.FC = () => {
                       ) : task.status === 'paused' || task.status === 'failed' ? (
                         <button
                           onClick={() => void resumeDownload(task.id)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-control bg-accent text-black text-[11px] font-semibold hover:brightness-110"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-control bg-accent text-accent-contrast text-[11px] font-semibold hover:brightness-110"
                           title="Resume or retry full download"
                         >
                           {task.status === 'failed' ? <RotateCcw className="w-3 h-3" /> : <Play className="w-3 h-3" />}
@@ -753,7 +753,7 @@ export const LibraryView: React.FC = () => {
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110 transition"
+              className="px-4 py-1.5 rounded-control bg-accent text-accent-contrast text-xs font-semibold hover:brightness-110 transition"
             >
               Create Playlist
             </button>
@@ -940,7 +940,7 @@ export const LibraryView: React.FC = () => {
                         onClick={() =>
                           setOpenCardMenuId((prev) => (prev === pl.id ? null : pl.id))
                         }
-                        className="p-1.5 rounded-control text-text-muted hover:text-text-primary hover:bg-white/10 transition-colors"
+                        className="p-1.5 rounded-control text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
                       >
                         <MoreVertical className="w-4 h-4" />
                       </button>
@@ -949,13 +949,13 @@ export const LibraryView: React.FC = () => {
                         <div
                           role="menu"
                           aria-label={`Options for ${pl.name}`}
-                          className="absolute right-0 mt-1 w-48 bg-[#18181b] border border-hairline rounded-card shadow-2xl p-1 z-30 space-y-0.5 text-left"
+                          className="absolute right-0 mt-1 w-48 lg-menu rounded-card p-1 z-30 space-y-0.5 text-left"
                         >
                           <button
                             type="button"
                             role="menuitem"
                             onClick={() => void handlePlaylistMenuAction('PLAY_NOW', { ...pl, artworkUrl: coverSrc })}
-                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:bg-white/10"
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs lg-menu-item"
                           >
                             <Play className="w-3.5 h-3.5 text-accent" />
                             <span>Play Now</span>
@@ -964,7 +964,7 @@ export const LibraryView: React.FC = () => {
                             type="button"
                             role="menuitem"
                             onClick={() => void handlePlaylistMenuAction('PLAY_NEXT', { ...pl, artworkUrl: coverSrc })}
-                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:bg-white/10"
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs lg-menu-item"
                           >
                             <ListPlus className="w-3.5 h-3.5 text-text-muted" />
                             <span>Play Next</span>
@@ -973,7 +973,7 @@ export const LibraryView: React.FC = () => {
                             type="button"
                             role="menuitem"
                             onClick={() => void handlePlaylistMenuAction('ADD_QUEUE', { ...pl, artworkUrl: coverSrc })}
-                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:bg-white/10"
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs lg-menu-item"
                           >
                             <ListEnd className="w-3.5 h-3.5 text-text-muted" />
                             <span>Add to Queue</span>
@@ -982,7 +982,7 @@ export const LibraryView: React.FC = () => {
                             type="button"
                             role="menuitem"
                             onClick={() => void handlePlaylistMenuAction('ADD_LIKED', { ...pl, artworkUrl: coverSrc })}
-                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:bg-white/10"
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs lg-menu-item"
                           >
                             <Heart className="w-3.5 h-3.5 text-accent" />
                             <span>Add to Liked Songs</span>
@@ -991,7 +991,7 @@ export const LibraryView: React.FC = () => {
                             type="button"
                             role="menuitem"
                             onClick={() => void handlePlaylistMenuAction('SHARE', { ...pl, artworkUrl: coverSrc })}
-                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:bg-white/10"
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-control text-xs lg-menu-item"
                           >
                             <Share2 className="w-3.5 h-3.5 text-text-muted" />
                             <span>Share</span>
@@ -1009,7 +1009,7 @@ export const LibraryView: React.FC = () => {
               <p className="text-xs text-text-muted">No playlists created yet. Create your first playlist to organize your songs.</p>
               <button
                 onClick={() => setIsCreatingPlaylist(true)}
-                className="mt-3 px-3.5 py-1.5 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110 transition"
+                className="mt-3 px-3.5 py-1.5 rounded-control lg-btn-accent text-xs font-semibold"
               >
                 + Create Playlist
               </button>
@@ -1021,8 +1021,8 @@ export const LibraryView: React.FC = () => {
 
       {/* Delete Playlist Confirmation Modal */}
       {playlistToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface-elevated border border-hairline rounded-card p-5 max-w-sm w-full space-y-4 shadow-subtle">
+        <div className="fixed inset-0 z-50 lg-modal-scrim flex items-center justify-center p-4">
+          <div className="lg-modal rounded-card p-5 max-w-sm w-full space-y-4">
             <div className="flex items-center gap-2 text-semantic-error">
               <Trash2 className="w-5 h-5" />
               <h3 className="text-sm font-semibold text-text-primary">Delete Playlist</h3>
@@ -1053,8 +1053,8 @@ export const LibraryView: React.FC = () => {
 
       {/* Delete Song Confirmation Modal */}
       {songToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface-elevated border border-hairline rounded-card p-5 max-w-sm w-full space-y-4 shadow-subtle">
+        <div className="fixed inset-0 z-50 lg-modal-scrim flex items-center justify-center p-4">
+          <div className="lg-modal rounded-card p-5 max-w-sm w-full space-y-4">
             <div className="flex items-center gap-2 text-semantic-error">
               <Trash2 className="w-5 h-5" />
               <h3 className="text-sm font-semibold text-text-primary">
@@ -1097,8 +1097,8 @@ export const LibraryView: React.FC = () => {
 
       {/* Download Online Songs to Local Modal */}
       {isDownloadModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface-elevated border border-hairline rounded-card p-6 max-w-xl w-full space-y-4 shadow-subtle max-h-[85vh] flex flex-col">
+        <div className="fixed inset-0 z-50 lg-modal-scrim flex items-center justify-center p-4">
+          <div className="lg-modal rounded-card p-6 max-w-xl w-full space-y-4 max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between pb-2 border-b border-hairline">
               <div className="flex items-center gap-2">
                 <Download className="w-5 h-5 text-accent" />
@@ -1150,13 +1150,13 @@ export const LibraryView: React.FC = () => {
                   placeholder="Search online songs (e.g. love songs, En Kannu Kulla)..."
                   value={onlineQuery}
                   onChange={(e) => setOnlineQuery(e.target.value)}
-                  className="w-full bg-surface border border-hairline rounded-control pl-8 pr-3 py-2 text-xs text-text-primary placeholder-text-muted focus:outline-none focus:border-accent"
+                  className="w-full lg-input rounded-control pl-8 pr-3 py-2 text-xs"
                 />
               </div>
               <button
                 type="submit"
                 disabled={isSearchingOnline}
-                className="px-4 py-2 rounded-control bg-primary text-primary-dark text-xs font-medium hover:bg-white transition-colors flex items-center gap-1.5"
+                className="px-4 py-2 rounded-control lg-btn-accent text-xs font-semibold flex items-center gap-1.5"
               >
                 {isSearchingOnline ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />

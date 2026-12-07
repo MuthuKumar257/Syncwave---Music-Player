@@ -13,10 +13,13 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/types';
 import { useAuthStore } from '../../store/useAuthStore';
 import { usePlaybackSessionStore } from '../../store/usePlaybackSessionStore';
-import { Colors } from '../../theme/colors';
+import { ThemeColors } from '../../theme/tokens';
+import { useThemedStyles } from '../../theme/useThemedStyles';
+import { getGlassCardStyle, getGlassModalStyle } from '../../theme/glass';
 import { Radius, Spacing } from '../../theme/spacing';
 
 export const DevicePickerModal: React.FC = () => {
+  const styles = useThemedStyles(createStyles);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { isAuthenticated } = useAuthStore();
   const {
@@ -149,18 +152,16 @@ export const DevicePickerModal: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: colors.scrim,
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: Colors.surface,
-    borderTopLeftRadius: Radius.card,
-    borderTopRightRadius: Radius.card,
-    borderTopWidth: 1,
-    borderColor: Colors.hairlineLight,
+    ...getGlassModalStyle(colors),
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
     maxHeight: '72%',
     paddingBottom: Spacing.lg,
   },
@@ -170,82 +171,73 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline,
+    borderBottomColor: colors.hairline,
   },
-  title: { color: Colors.textPrimary, fontSize: 16, fontWeight: '700' },
-  subtitle: { color: Colors.textTertiary, fontSize: 11, marginTop: 2 },
+  title: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
+  subtitle: { color: colors.textTertiary, fontSize: 11, marginTop: 2 },
   closeBtn: { paddingLeft: 12, paddingVertical: 4 },
-  closeText: { color: Colors.accent, fontSize: 13, fontWeight: '600' },
+  closeText: { color: colors.accent, fontSize: 13, fontWeight: '600' },
   list: { padding: Spacing.md },
   authCard: {
-    backgroundColor: Colors.surfaceRaised,
-    borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassCardStyle(colors),
     padding: Spacing.md,
     gap: 12,
   },
-  authDesc: { color: Colors.textSecondary, fontSize: 13, lineHeight: 19 },
+  authDesc: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
   ctaButton: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     borderRadius: Radius.control,
     paddingVertical: 11,
     alignItems: 'center',
   },
-  ctaText: { color: '#000', fontSize: 13, fontWeight: '700' },
+  ctaText: { color: colors.accentContrast, fontSize: 13, fontWeight: '700' },
   statusBanner: {
+    ...getGlassCardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surfaceRaised,
-    borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
     padding: 12,
     marginBottom: Spacing.md,
   },
-  statusLabel: { color: Colors.textTertiary, fontSize: 10, fontWeight: '700', letterSpacing: 0.8 },
-  statusDevice: { color: Colors.textPrimary, fontSize: 14, fontWeight: '600', marginTop: 2 },
+  statusLabel: { color: colors.textTertiary, fontSize: 10, fontWeight: '700', letterSpacing: 0.8 },
+  statusDevice: { color: colors.textPrimary, fontSize: 14, fontWeight: '600', marginTop: 2 },
   playHereBtn: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     borderRadius: Radius.tag,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  playHereText: { color: '#000', fontSize: 11, fontWeight: '700' },
-  errorText: { color: Colors.error, fontSize: 12, marginBottom: 8 },
+  playHereText: { color: colors.accentContrast, fontSize: 11, fontWeight: '700' },
+  errorText: { color: colors.error, fontSize: 12, marginBottom: 8 },
   sectionLabel: {
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.8,
     marginBottom: 8,
   },
   deviceRow: {
+    ...getGlassCardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surfaceRaised,
-    borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
     padding: 12,
     marginBottom: 8,
   },
   deviceRowActive: {
-    borderColor: Colors.accent,
-    backgroundColor: Colors.accentMuted,
+    borderColor: colors.accent,
+    backgroundColor: colors.accentMuted,
   },
   deviceTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  deviceName: { color: Colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  deviceName: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
   selfBadge: {
-    backgroundColor: Colors.surface,
+    backgroundColor: colors.surface,
     borderRadius: Radius.tag,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderWidth: 1,
-    borderColor: Colors.hairline,
+    borderColor: colors.hairline,
   },
-  selfBadgeText: { color: Colors.textSecondary, fontSize: 10 },
-  deviceSub: { color: Colors.textTertiary, fontSize: 11, marginTop: 2 },
-  activeTag: { color: Colors.accent, fontSize: 12, fontWeight: '700' },
-  switchTag: { color: Colors.textSecondary, fontSize: 12, fontWeight: '600' },
-});
+  selfBadgeText: { color: colors.textSecondary, fontSize: 10 },
+  deviceSub: { color: colors.textTertiary, fontSize: 11, marginTop: 2 },
+  activeTag: { color: colors.accent, fontSize: 12, fontWeight: '700' },
+  switchTag: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+} as const);

@@ -66,22 +66,22 @@ export const SaveToPlaylistModal: React.FC<SaveToPlaylistModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 lg-modal-scrim animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#18181b] border border-hairline rounded-card p-4 sm:p-5 space-y-4 shadow-2xl animate-in zoom-in-95 duration-150 text-left select-none relative"
+        className="w-full max-w-md max-h-[90vh] overflow-y-auto lg-modal rounded-card p-4 sm:p-5 space-y-4 animate-in zoom-in-95 duration-150 text-left select-none relative"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-hairline/60 pb-3">
+        <div className="flex items-center justify-between border-b border-hairline pb-3">
           <div className="flex items-center gap-2">
             <FolderPlus className="w-5 h-5 text-accent" />
             <h3 className="text-sm font-semibold text-text-primary">Save to Playlist</h3>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-control text-text-muted hover:text-text-primary hover:bg-white/10 transition-colors"
+            className="p-1 rounded-control text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
             title="Close"
           >
             <X className="w-4 h-4" />
@@ -89,7 +89,7 @@ export const SaveToPlaylistModal: React.FC<SaveToPlaylistModalProps> = ({
         </div>
 
         {/* Selected Song Preview */}
-        <div className="flex items-center gap-3 p-2.5 rounded-control bg-surface border border-hairline/60">
+        <div className="flex items-center gap-3 p-2.5 rounded-control lg-card">
           <div className="w-10 h-10 rounded-control overflow-hidden bg-surface-elevated shrink-0">
             <ArtworkImage src={song.artworkUrl} alt={song.title} iconClassName="w-4 h-4 text-text-muted" />
           </div>
@@ -116,12 +116,12 @@ export const SaveToPlaylistModal: React.FC<SaveToPlaylistModalProps> = ({
               placeholder="Playlist name..."
               value={newPlaylistName}
               onChange={(e) => setNewPlaylistName(e.target.value)}
-              className="flex-1 px-3 py-1.5 rounded-control bg-surface border border-hairline text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+              className="flex-1 px-3 py-1.5 rounded-control lg-input text-xs"
             />
             <button
               type="submit"
               disabled={!newPlaylistName.trim()}
-              className="px-3 py-1.5 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110 disabled:opacity-50 transition"
+              className="px-3 py-1.5 rounded-control lg-btn-accent text-xs font-semibold disabled:opacity-50"
             >
               Create
             </button>
@@ -152,7 +152,7 @@ export const SaveToPlaylistModal: React.FC<SaveToPlaylistModalProps> = ({
                 <div
                   key={playlist.id}
                   onClick={() => handleTogglePlaylist(playlist.id, playlist.name, isSongInPlaylist)}
-                  className="flex items-center justify-between p-2.5 rounded-control hover:bg-white/5 cursor-pointer transition-colors group"
+                  className="flex items-center justify-between p-2.5 rounded-control hover:bg-surface-hover/70 cursor-pointer transition-colors group"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <ListMusic className="w-4 h-4 text-text-muted group-hover:text-accent transition-colors shrink-0" />

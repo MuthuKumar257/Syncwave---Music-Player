@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { createBottomTabNavigator, BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,7 +12,9 @@ import { LibraryScreen } from '../screens/library/LibraryScreen';
 import { SchedulerScreen } from '../screens/scheduler/SchedulerScreen';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { MiniPlayer } from '../components/player/MiniPlayer';
-import { Colors } from '../theme/colors';
+import { useTheme } from '../store/useThemeStore';
+import { ThemeColors } from '../theme/tokens';
+import { getGlassChromeStyle } from '../theme/glass';
 import { HomeIcon, DiscoverIcon, LibraryIcon, SchedulerIcon, ProfileIcon } from '../components/common/Icon';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -33,6 +35,8 @@ const VISIBLE_TABS: Array<{
 const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
   const insets = useSafeAreaInsets();
   const rootNav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   // Find the current active tab index among VISIBLE_TABS
   const currentRoute = state.routes[state.index];
@@ -69,7 +73,7 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
           };
 
           const IconComp = tab.iconComponent;
-          const iconColor = isActive ? Colors.accent : Colors.textTertiary;
+          const iconColor = isActive ? colors.accent : colors.textTertiary;
 
           return (
             <TouchableOpacity
@@ -89,7 +93,7 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
                 style={[
                   styles.tabLabel,
                   {
-                    color: isActive ? Colors.accent : Colors.textTertiary,
+                    color: isActive ? colors.accent : colors.textTertiary,
                     fontWeight: isActive ? '600' : '400'
                   }
                 ]}
@@ -128,25 +132,25 @@ export const MainTabNavigator: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
-  persistentContainer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'transparent',
-    zIndex: 100
-  },
-  tabBar: {
-    backgroundColor: Colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: Colors.hairline,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingTop: 6,
-    paddingHorizontal: 4
-  },
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    persistentContainer: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: 'transparent',
+      zIndex: 100
+    },
+    tabBar: {
+      ...getGlassChromeStyle(colors),
+      borderTopWidth: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-around',
+      paddingTop: 6,
+      paddingHorizontal: 4
+    },
   tabItem: {
     flex: 1,
     alignItems: 'center',
@@ -161,8 +165,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 3
   },
-  tabLabel: {
-    fontSize: 10,
-    letterSpacing: 0.1
-  }
-});
+    tabLabel: {
+      fontSize: 10,
+      letterSpacing: 0.1
+    }
+  });

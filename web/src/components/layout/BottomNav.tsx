@@ -19,7 +19,7 @@ export const BottomNav: React.FC = () => {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="md:hidden flex items-center justify-around h-14 bg-surface-deepest/95 backdrop-blur-md border-t border-hairline px-1 z-40 shrink-0 select-none pb-[max(env(safe-area-inset-bottom,0px),4px)]"
+      className="md:hidden flex items-center justify-around h-14 lg-chrome border-t px-1 z-40 shrink-0 select-none pb-[max(env(safe-area-inset-bottom,0px),4px)]"
     >
       {navItems.map((item) => {
         const Icon = item.icon;

@@ -13,9 +13,12 @@ import {
   FolderOpen,
   FolderPlus,
   RefreshCw,
-  Star
+  Star,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
+import { useThemeStore } from '../store/useThemeStore';
 import { useRecommendationStore } from '../store/useRecommendationStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { webAudioPlayer } from '../audio/WebAudioPlayer';
@@ -38,8 +41,14 @@ interface SettingsViewProps {
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ embedded = false }) => {
-  const { user, isAuthenticated, logout, syncWithCloud, isSyncing } =
+  const { user, isAuthenticated, logout, syncWithCloud, isSyncing, updateSettings } =
     useAuthStore();
+  const { mode: themeMode, setTheme } = useThemeStore();
+
+  const handleSelectTheme = (nextMode: 'light' | 'dark') => {
+    setTheme(nextMode);
+    void updateSettings({ themeMode: nextMode === 'dark' ? 'DARK' : 'LIGHT' });
+  };
   const {
     preferences,
     updatePreferences,
@@ -165,13 +174,55 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded = false }) 
             Settings
           </h1>
           <p className="text-xs text-text-muted mt-1">
-            Account synchronization, audio engine, and preferences
+            Appearance, account synchronization, audio engine, and preferences
           </p>
         </div>
       )}
 
+      {/* Appearance: Strict Two-Theme Light / Dark Toggle */}
+      <div className="p-5 rounded-card lg-panel space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-control lg-card text-accent flex items-center justify-center shrink-0">
+              {themeMode === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            </div>
+            <div>
+              <h3 className="text-sm font-medium text-text-primary">Appearance</h3>
+              <p className="text-xs text-text-muted">
+                Choose Light Mode or Dark Mode (Liquid Glass interface)
+              </p>
+            </div>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Theme mode"
+            className="lg-theme-segmented self-start sm:self-auto"
+          >
+            <button
+              type="button"
+              onClick={() => handleSelectTheme('light')}
+              aria-pressed={themeMode === 'light'}
+              className={`lg-theme-option ${themeMode === 'light' ? 'lg-theme-option-active' : ''}`}
+            >
+              <Sun className="w-3.5 h-3.5" />
+              <span>Light</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTheme('dark')}
+              aria-pressed={themeMode === 'dark'}
+              className={`lg-theme-option ${themeMode === 'dark' ? 'lg-theme-option-active' : ''}`}
+            >
+              <Moon className="w-3.5 h-3.5" />
+              <span>Dark</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Account / Cloud Sync Card */}
-      <div className="p-5 rounded-card bg-surface border border-hairline space-y-4">
+      <div className="p-5 rounded-card lg-panel space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-control bg-surface-elevated border border-hairline text-text-muted flex items-center justify-center">
@@ -216,7 +267,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded = false }) 
             <div className="flex items-center gap-2 shrink-0">
               <Link
                 to="/login"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-control bg-accent text-black hover:brightness-110 text-xs font-semibold transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-control lg-btn-accent text-xs font-semibold"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 <span>Sign in</span>
@@ -234,7 +285,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded = false }) 
       </div>
 
       {/* Personalization & Taste Profile Section */}
-      <div className="p-5 rounded-card bg-surface border border-hairline space-y-4">
+      <div className="p-5 rounded-card lg-panel space-y-4">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-control bg-surface-elevated border border-hairline text-accent flex items-center justify-center">
             <Sparkles className="w-4 h-4" />
@@ -256,10 +307,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded = false }) 
                 <button
                   key={lang}
                   onClick={() => handleToggleLanguage(lang)}
-                  className={`px-3 py-1.5 rounded-[6px] text-xs font-medium border transition-colors ${
+                  className={`px-3 py-1.5 rounded-[8px] text-xs font-medium ${
                     isSelected
-                      ? 'bg-surface-elevated border-hairlineLight text-text-primary'
-                      : 'bg-surface border-hairline text-text-muted hover:text-text-secondary'
+                      ? 'lg-chip-active font-semibold'
+                      : 'lg-chip'
                   }`}
                 >
                   {lang}
@@ -284,7 +335,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded = false }) 
             <button
               type="button"
               onClick={() => setIsArtistPreferencesOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-primary text-primary-dark hover:bg-white text-xs font-semibold shadow-subtle transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] lg-btn-accent text-xs font-semibold"
             >
               <Sliders className="w-3.5 h-3.5" />
               <span>Select / Edit Artists</span>
@@ -417,7 +468,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ embedded = false }) 
             <button
               type="button"
               onClick={() => handleSelectFolderClick(musicFolders.length === 0)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-control bg-accent text-black hover:brightness-110 text-xs font-semibold transition"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-control lg-btn-accent text-xs font-semibold"
             >
               <FolderPlus className="w-3.5 h-3.5" />
               <span>{musicFolders.length === 0 ? 'Select Default Folder' : 'Add Folder'}</span>

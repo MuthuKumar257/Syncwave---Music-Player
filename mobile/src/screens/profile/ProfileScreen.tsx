@@ -19,7 +19,10 @@ import { usePlayerStore } from '../../store/usePlayerStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { recommendationApi } from '../../api/recommendationApi';
 import { ProfileStats, ProfileSongRewatchStat } from '../../api/types';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { useThemedStyles } from '../../theme/useThemedStyles';
+import { getGlassCardStyle, getGlassModalStyle, getGlassPanelStyle, getGlassShadow } from '../../theme/glass';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { SoundWaveIcon } from '../../components/common/Icon';
@@ -27,6 +30,9 @@ import { useBottomBarOffset, useResponsiveMetrics } from '../../utils/responsive
 import { ArtistAvatar } from '../../components/common/ArtistAvatar';
 
 export const ProfileScreen: React.FC = () => {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
+  const modalStyles = useThemedStyles(createModalStyles);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const {
     selectedLanguages,
@@ -123,7 +129,7 @@ export const ProfileScreen: React.FC = () => {
             {/* 1. App Logo */}
             <View style={styles.guestLogoContainer}>
               <View style={styles.guestLogoCircle}>
-                <SoundWaveIcon size={22} color={Colors.accent} />
+                <SoundWaveIcon size={22} color={colors.accent} />
               </View>
               <Text style={styles.guestAppName}>SyncWave</Text>
             </View>
@@ -177,7 +183,7 @@ export const ProfileScreen: React.FC = () => {
           </View>
           <TouchableOpacity onPress={loadStats} style={styles.refreshBtn}>
             {isLoadingStats ? (
-              <ActivityIndicator size="small" color={Colors.accent} />
+              <ActivityIndicator size="small" color={colors.accent} />
             ) : (
               <Text style={styles.editAction}>Refresh</Text>
             )}
@@ -206,7 +212,7 @@ export const ProfileScreen: React.FC = () => {
                 }}
                 style={{ padding: 2 }}
               >
-                <Text style={{ color: Colors.accent, fontSize: 12, fontWeight: '600' }}>Edit</Text>
+                <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '600' }}>Edit</Text>
               </TouchableOpacity>
             </View>
             <Text style={styles.userType} numberOfLines={1}>
@@ -222,10 +228,10 @@ export const ProfileScreen: React.FC = () => {
               paddingVertical: 6,
               borderRadius: Radius.control,
               borderWidth: 1,
-              borderColor: Colors.hairline,
+              borderColor: colors.hairline,
             }}
           >
-            <Text style={{ color: Colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
+            <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
               Sign out
             </Text>
           </TouchableOpacity>
@@ -248,7 +254,7 @@ export const ProfileScreen: React.FC = () => {
             <Text
               style={[
                 styles.kpiValue,
-                { color: Colors.accent },
+                { color: colors.accent },
                 isSmallPhone && { fontSize: 16 }
               ]}
               numberOfLines={1}
@@ -381,7 +387,7 @@ export const ProfileScreen: React.FC = () => {
                 onPress={() => handlePlayRewatched(song)}
                 activeOpacity={0.75}
               >
-                <Text style={[styles.rankText, idx === 0 && { color: Colors.accent }]}>
+                <Text style={[styles.rankText, idx === 0 && { color: colors.accent }]}>
                   #{idx + 1}
                 </Text>
                 <Image source={{ uri: song.artworkUrl }} style={styles.songThumb} />
@@ -503,7 +509,7 @@ export const ProfileScreen: React.FC = () => {
               value={editDisplayName}
               onChangeText={setEditDisplayName}
               placeholder="Your display name"
-              placeholderTextColor={Colors.textTertiary}
+              placeholderTextColor={colors.textTertiary}
               style={modalStyles.input}
               maxLength={50}
               autoCapitalize="words"
@@ -537,44 +543,41 @@ export const ProfileScreen: React.FC = () => {
   );
 };
 
-const modalStyles = StyleSheet.create({
+const createModalStyles = (colors: ThemeColors) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.lg,
   },
   modalCard: {
+    ...getGlassModalStyle(colors),
     width: '100%',
     maxWidth: 340,
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
     padding: Spacing.lg,
   },
   modalTitle: {
     ...Typography.subheading,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     marginBottom: Spacing.md,
   },
   errorText: {
     ...Typography.caption,
-    color: Colors.error,
+    color: colors.error,
     marginBottom: Spacing.sm,
   },
   label: {
     ...Typography.caption,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginBottom: Spacing.xs,
   },
   input: {
-    backgroundColor: Colors.surfaceElevated,
+    backgroundColor: colors.surfaceElevated,
     borderRadius: Radius.control,
     borderWidth: 1,
-    borderColor: Colors.hairline,
-    color: Colors.textPrimary,
+    borderColor: colors.hairline,
+    color: colors.textPrimary,
     paddingHorizontal: Spacing.md,
     height: 42,
     marginBottom: Spacing.lg,
@@ -590,32 +593,32 @@ const modalStyles = StyleSheet.create({
   },
   cancelText: {
     ...Typography.bodyMedium,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
   },
   saveBtn: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
     borderRadius: Radius.control,
   },
   saveText: {
     ...Typography.bodyMedium,
-    color: '#000',
+    color: colors.accentContrast,
     fontWeight: '700',
   },
-});
+} as const);
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
     flex: 1,
-    backgroundColor: Colors.background
+    backgroundColor: colors.background
   },
   header: {
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomColor: colors.hairline
   },
   headerTopRow: {
     flexDirection: 'row',
@@ -628,11 +631,11 @@ const styles = StyleSheet.create({
   },
   title: {
     ...Typography.h1,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   subtitle: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   content: {
@@ -640,12 +643,9 @@ const styles = StyleSheet.create({
     paddingBottom: 80
   },
   userCard: {
+    ...getGlassCardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
     padding: Spacing.md,
     marginBottom: Spacing.md
   },
@@ -653,16 +653,16 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: Radius.circle,
-    backgroundColor: Colors.surfaceRaised,
+    backgroundColor: colors.surfaceRaised,
     borderWidth: 1,
-    borderColor: Colors.accent,
+    borderColor: colors.accent,
     justifyContent: 'center',
     alignItems: 'center'
   },
   avatarLetter: {
     fontSize: 20,
     fontWeight: '700',
-    color: Colors.accent
+    color: colors.accent
   },
   userInfo: {
     marginLeft: Spacing.md,
@@ -671,11 +671,11 @@ const styles = StyleSheet.create({
   userName: {
     ...Typography.bodyMedium,
     fontSize: 16,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   userType: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   kpiRow: {
@@ -684,29 +684,23 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md
   },
   kpiCard: {
+    ...getGlassCardStyle(colors),
     flex: 1,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
     padding: Spacing.md,
     alignItems: 'center'
   },
   kpiValue: {
     fontSize: 20,
     fontWeight: '700',
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   kpiLabel: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   card: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
+    ...getGlassCardStyle(colors),
     padding: Spacing.md,
     marginBottom: Spacing.md
   },
@@ -717,24 +711,23 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     ...Typography.bodyMedium,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   cardCountText: {
     ...Typography.caption,
     fontFamily: Typography.monoSmall.fontFamily,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   editAction: {
     ...Typography.caption,
-    color: Colors.accent,
+    color: colors.accent,
     fontWeight: '600'
   },
   highlightRow: {
+    ...getGlassCardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surfaceRaised,
-    borderRadius: Radius.card,
     padding: Spacing.sm,
     marginTop: Spacing.sm,
     marginBottom: Spacing.xs
@@ -744,15 +737,15 @@ const styles = StyleSheet.create({
     height: 52,
     borderRadius: 26,
     borderWidth: 2,
-    borderColor: Colors.accent
+    borderColor: colors.accent
   },
   artistAvatarPlaceholder: {
     width: 52,
     height: 52,
     borderRadius: 26,
     borderWidth: 2,
-    borderColor: Colors.accent,
-    backgroundColor: Colors.surface,
+    borderColor: colors.accent,
+    backgroundColor: colors.surface,
     justifyContent: 'center',
     alignItems: 'center'
   },
@@ -763,13 +756,13 @@ const styles = StyleSheet.create({
   highlightBadge: {
     fontSize: 10,
     fontWeight: '700',
-    color: Colors.accent,
+    color: colors.accent,
     letterSpacing: 0.6
   },
   highlightName: {
     ...Typography.bodyMedium,
     fontSize: 16,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     marginTop: 2
   },
   listRow: {
@@ -777,23 +770,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomColor: colors.hairline
   },
   rankText: {
     width: 26,
     fontFamily: Typography.monoSmall.fontFamily,
     fontSize: 12,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   listTitle: {
     ...Typography.body,
     flex: 1,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: 13
   },
   listMetric: {
     ...Typography.caption,
-    color: Colors.accent,
+    color: colors.accent,
     fontFamily: Typography.monoSmall.fontFamily
   },
   songRewatchRow: {
@@ -801,13 +794,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomColor: colors.hairline
   },
   songThumb: {
     width: 40,
     height: 40,
     borderRadius: 6,
-    backgroundColor: Colors.surfaceRaised,
+    backgroundColor: colors.surfaceRaised,
     marginRight: Spacing.sm
   },
   songMeta: {
@@ -820,15 +813,15 @@ const styles = StyleSheet.create({
   rewatchCount: {
     fontSize: 12,
     fontWeight: '700',
-    color: Colors.accent
+    color: colors.accent
   },
   rewatchSub: {
     fontSize: 10,
-    color: '#34D399'
+    color: colors.success
   },
   emptyText: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: Spacing.sm
   },
   activityGrid: {
@@ -842,13 +835,13 @@ const styles = StyleSheet.create({
   },
   activityPlays: {
     ...Typography.monoSmall,
-    color: Colors.accent,
+    color: colors.accent,
     fontWeight: '700'
   },
   activityDayName: {
     ...Typography.caption,
     fontSize: 10,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   tagsRow: {
     flexDirection: 'row',
@@ -856,9 +849,9 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm
   },
   tag: {
-    backgroundColor: Colors.surfaceRaised,
+    backgroundColor: colors.surfaceRaised,
     borderWidth: 1,
-    borderColor: Colors.hairline,
+    borderColor: colors.hairline,
     borderRadius: Radius.tag,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 3,
@@ -867,26 +860,23 @@ const styles = StyleSheet.create({
   },
   tagText: {
     ...Typography.caption,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   actionRow: {
+    ...getGlassCardStyle(colors),
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
     padding: Spacing.md,
     marginBottom: Spacing.md
   },
   actionRowTitle: {
     ...Typography.bodyMedium,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   chevron: {
     fontSize: 16,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   resetButton: {
     alignSelf: 'center',
@@ -895,7 +885,7 @@ const styles = StyleSheet.create({
   },
   resetButtonText: {
     ...Typography.caption,
-    color: Colors.error
+    color: colors.error
   },
   guestContainer: {
     flex: 1,
@@ -905,12 +895,9 @@ const styles = StyleSheet.create({
     paddingBottom: 80,
   },
   guestHero: {
+    ...getGlassPanelStyle(colors),
     width: '100%',
     maxWidth: 380,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.xxl,
     alignItems: 'center',
@@ -923,17 +910,13 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: Colors.surfaceRaised,
+    backgroundColor: colors.surfaceRaised,
     borderWidth: 2,
-    borderColor: Colors.accent,
+    borderColor: colors.accent,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: Spacing.sm,
-    shadowColor: Colors.accent,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
+    ...getGlassShadow(colors, false),
   },
   guestLogoIcon: {
     fontSize: 34,
@@ -942,14 +925,14 @@ const styles = StyleSheet.create({
     ...Typography.subheading,
     fontSize: 16,
     fontWeight: '800',
-    color: Colors.accent,
+    color: colors.accent,
     letterSpacing: 2,
     textTransform: 'uppercase',
   },
   guestWelcomeTitle: {
     ...Typography.h1,
     fontSize: 22,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     textAlign: 'center',
     marginBottom: Spacing.sm,
   },
@@ -957,7 +940,7 @@ const styles = StyleSheet.create({
     ...Typography.bodyMedium,
     fontSize: 14,
     lineHeight: 20,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
     marginBottom: Spacing.xl,
     paddingHorizontal: Spacing.xs,
@@ -967,27 +950,21 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   guestSignInBtn: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     borderRadius: Radius.control,
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: Colors.accent,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 2,
+    ...getGlassShadow(colors, false),
   },
   guestSignInBtnText: {
     ...Typography.bodyMedium,
-    color: '#000000',
+    color: colors.accentContrast,
     fontWeight: '700',
     fontSize: 15,
   },
   guestSignUpBtn: {
-    backgroundColor: Colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassCardStyle(colors),
     borderRadius: Radius.control,
     paddingVertical: 14,
     alignItems: 'center',
@@ -995,11 +972,11 @@ const styles = StyleSheet.create({
   },
   guestSignUpBtnText: {
     ...Typography.bodyMedium,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontWeight: '600',
     fontSize: 15,
   },
   footerSpacing: {
     height: 60
   }
-});
+} as const);

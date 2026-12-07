@@ -17,7 +17,10 @@ import { useSearchStore } from '../../store/useSearchStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { TrackCard } from '../../components/cards/TrackCard';
 import { MovieCard } from '../../components/cards/MovieCard';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassCardStyle, getGlassInputStyle, getGlassPanelStyle } from '../../theme/glass';
+import { useThemedStyles } from '../../theme/useThemedStyles';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { useBottomBarOffset } from '../../utils/responsive';
@@ -25,6 +28,8 @@ import { SearchIcon } from '../../components/common/Icon';
 
 export const SearchScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {
     query,
     results,
@@ -48,12 +53,12 @@ export const SearchScreen: React.FC = () => {
       <View style={styles.header}>
         <View style={styles.searchBarContainer}>
           <View style={{ marginRight: 8, justifyContent: 'center' }}>
-            <SearchIcon size={16} color={Colors.textTertiary} strokeWidth={1.5} />
+            <SearchIcon size={16} color={colors.textTertiary} strokeWidth={1.5} />
           </View>
           <TextInput
             style={styles.input}
             placeholder="Search by theme (e.g. love songs, melody), movie, artist..."
-            placeholderTextColor={Colors.textTertiary}
+            placeholderTextColor={colors.textTertiary}
             value={query}
             onChangeText={setQuery}
             onSubmitEditing={() => performSearch()}
@@ -86,7 +91,7 @@ export const SearchScreen: React.FC = () => {
       {/* Main Content Area */}
       {isSearching ? (
         <View style={styles.centered}>
-          <ActivityIndicator color={Colors.accent} size="small" />
+          <ActivityIndicator color={colors.accent} size="small" />
           <Text style={styles.loadingText}>Searching universal movie & song catalog...</Text>
         </View>
       ) : suggestions.length > 0 && query.length > 0 && !results ? (
@@ -241,24 +246,23 @@ export const SearchScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
     flex: 1,
-    backgroundColor: Colors.background
+    backgroundColor: colors.background
   },
   header: {
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.glassChrome
   },
   searchBarContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    ...getGlassInputStyle(colors),
     borderRadius: Radius.card,
     paddingHorizontal: Spacing.md,
     height: 44
@@ -269,22 +273,22 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     ...Typography.body
   },
   clearIcon: {
     fontSize: 14,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     padding: Spacing.xs
   },
   centered: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center'
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const
   },
   loadingText: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: Spacing.sm
   },
   suggestionsContainer: {
@@ -292,21 +296,21 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginBottom: Spacing.sm
   },
   suggestionRow: {
     paddingVertical: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline
   },
   suggestionText: {
     ...Typography.bodyMedium,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   suggestionSubtitle: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   resultsContent: {
@@ -314,50 +318,48 @@ const styles = StyleSheet.create({
     paddingBottom: 80
   },
   typeFilterRow: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     marginBottom: Spacing.md
   },
   typeButton: {
     paddingHorizontal: Spacing.md,
     paddingVertical: 5,
     borderRadius: Radius.tag,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassCardStyle(colors),
     marginRight: Spacing.sm
   },
   activeTypeButton: {
-    backgroundColor: Colors.surfaceRaised,
-    borderColor: Colors.accent
+    backgroundColor: colors.accentMuted,
+    borderColor: colors.accent
   },
   typeText: {
     ...Typography.caption,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   activeTypeText: {
-    color: Colors.accent,
-    fontWeight: '600'
+    color: colors.accent,
+    fontWeight: '600' as const
   },
   resultSection: {
     marginBottom: Spacing.lg
   },
   resultSectionTitle: {
     ...Typography.title,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     marginBottom: Spacing.md
   },
   emptyResults: {
     paddingVertical: 60,
-    alignItems: 'center'
+    alignItems: 'center' as const
   },
   emptyTitle: {
     ...Typography.title,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   emptySubtitle: {
     ...Typography.body2,
-    color: Colors.textTertiary,
-    textAlign: 'center',
+    color: colors.textTertiary,
+    textAlign: 'center' as const,
     marginTop: Spacing.xs,
     paddingHorizontal: Spacing.xl
   },
@@ -368,13 +370,11 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xl
   },
   recentTags: {
-    flexDirection: 'row',
-    flexWrap: 'wrap'
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const
   },
   recentTag: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassCardStyle(colors),
     borderRadius: Radius.control,
     paddingHorizontal: Spacing.md,
     paddingVertical: 6,
@@ -383,17 +383,17 @@ const styles = StyleSheet.create({
   },
   recentTagText: {
     ...Typography.body2,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   starterSection: {},
   starterItem: {
     paddingVertical: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline
   },
   starterText: {
     ...Typography.body2,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   footerSpacing: {
     height: 60
@@ -408,27 +408,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: 5,
     borderRadius: Radius.full,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassCardStyle(colors),
     marginRight: Spacing.xs
   },
   themeText: {
     ...Typography.caption,
-    color: Colors.textSecondary,
-    fontWeight: '500'
+    color: colors.textSecondary,
+    fontWeight: '500' as const
   },
   themeBanner: {
     padding: Spacing.lg,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.md,
+    ...getGlassPanelStyle(colors),
+    borderRadius: Radius.panel,
     marginBottom: Spacing.md
   },
   themeBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    alignSelf: 'flex-start' as const,
+    backgroundColor: colors.accentMuted,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 4,
@@ -437,16 +433,16 @@ const styles = StyleSheet.create({
   themeBadgeText: {
     ...Typography.caption,
     fontSize: 10,
-    fontWeight: '700',
-    color: Colors.accent
+    fontWeight: '700' as const,
+    color: colors.accent
   },
   themeName: {
     ...Typography.h2,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   themeDesc: {
     ...Typography.caption,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2
   }
 });

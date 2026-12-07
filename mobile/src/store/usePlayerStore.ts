@@ -30,7 +30,9 @@ interface PlayerState {
   userPlayInitiated: boolean;
   position: number;
   duration: number;
+  volume: number;
   playbackSpeed: number;
+  playbackError: string | null;
   queue: Track[];
   queueIndex: number;
   isShuffle: boolean;
@@ -527,6 +529,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       isPlaying: true,
       playbackIntent: 'play',
       playbackStatus: 'LOADING',
+      playbackError: null,
       userPlayInitiated: true,
       isMiniPlayerVisible: true,
       duration: Math.round(track.durationMs / 1000),
@@ -535,6 +538,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     });
 
     await audioManager.playTrack(track, targetQueue);
+    const desiredSpeed = get().playbackSpeed;
+    if (desiredSpeed !== 1.0 && typeof audioManager.setRate === 'function') {
+      await audioManager.setRate(desiredSpeed);
+    }
+    const desiredVol = get().volume;
+    if (desiredVol < 1.0 && typeof audioManager.setVolume === 'function') {
+      await audioManager.setVolume(desiredVol);
+    }
     if (startSec > 0) {
       await audioManager.seekTo(startSec);
     }
@@ -789,7 +800,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
   if (typeof audioManager.setListener === 'function') {
     audioManager.setListener({
       onPlaybackStatusChange: (status, isPlaying) => {
-        set({ playbackStatus: status, isPlaying });
+        set({
+          playbackStatus: status,
+          isPlaying,
+          ...(status !== 'ERROR' ? { playbackError: null } : {}),
+        });
+      },
+      onPlaybackError: (message) => {
+        set({ playbackError: message });
       },
       onProgressUpdate: (pos, dur) => {
         get().setPlaybackProgress(pos, dur);
@@ -872,7 +890,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     userPlayInitiated: false,
     position: 0,
     duration: 0,
+    volume: 1.0,
     playbackSpeed: 1.0,
+    playbackError: null,
     queue: [],
     queueIndex: -1,
     sessionPlayedTrackIds: [],
@@ -1047,7 +1067,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     setVolume: async (volume: number) => {
       const clamped = Math.min(1, Math.max(0, volume));
-      await audioManager.setVolume(clamped);
+      set({ volume: clamped });
+      const session = usePlaybackSessionStore.getState();
+      if (session.isRemoteMode) {
+        await session.sendRemoteCommand('SET_VOLUME', { volume: clamped, isMuted: clamped === 0 });
+        return;
+      }
+      if (typeof audioManager.setVolume === 'function') {
+        await audioManager.setVolume(clamped);
+      }
     },
 
     setPlaybackSpeed: async (speed: number) => {

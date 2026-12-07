@@ -59,6 +59,8 @@ interface PlayerState {
   volume: number;
   playbackSpeed: number;
   isMuted: boolean;
+  isBuffering: boolean;
+  playbackError: string | null;
   isShuffle: boolean;
   repeatMode: 'OFF' | 'ALL' | 'ONE';
   queue: Song[];
@@ -165,7 +167,21 @@ let sleepTimerEndsAtMs: number | null = null;
 const failedVideoIdsBySong = new Map<string, Set<string>>();
 
 const isWebpageUrl = (url?: string): boolean =>
-  Boolean(url && /^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be|open\.spotify\.com|music\.apple\.com)\//i.test(url));
+  Boolean(
+    url &&
+      /^(https?:\/\/)?(www\.|music\.)?(youtube\.com|youtu\.be|open\.spotify\.com|music\.apple\.com|jiosaavn\.com|saavn\.com)\//i.test(
+        url
+      )
+  );
+
+const isPreviewClipUrl = (url?: string): boolean =>
+  Boolean(
+    url &&
+      (/p\.scdn\.co\/mp3-preview\//i.test(url) ||
+        /audio-ssl\.itunes\.apple\.com\//i.test(url) ||
+        /itunes-assets/i.test(url) ||
+        /[?&/](preview|sample|snippet)(?:=|\/|$)/i.test(url))
+  );
 
 const fallbackToDirectAudio = async (
   song: Song,
@@ -175,9 +191,13 @@ const fallbackToDirectAudio = async (
 ) => {
   if (usePlaybackSessionStore.getState().isRemoteMode || get().currentSong?.id !== song.id) return;
 
-  const directUri = song.uri && !isWebpageUrl(song.uri) ? song.uri : null;
+  const candidateUri = song.uri || (song as any).fullAudioUrl || (song as any).streamUrl;
+  const directUri = candidateUri && !isWebpageUrl(candidateUri) && !isPreviewClipUrl(candidateUri) ? candidateUri : null;
   if (directUri) {
-    set({ activeAudioVideoId: null, isAudioStreamMode: false });
+    set({ activeAudioVideoId: null, isAudioStreamMode: false, playbackError: null });
+    if (typeof (webAudioPlayer as any).setPlaybackRate === 'function') {
+      webAudioPlayer.setPlaybackRate(get().playbackSpeed || 1.0);
+    }
     await webAudioPlayer.play({ ...song, uri: directUri }, crossfade);
     publishLocalPlaybackState(get, true);
     return;
@@ -185,29 +205,40 @@ const fallbackToDirectAudio = async (
 
   try {
     const res = await fetch(
-      `/api/search/resolve-audio?title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(song.artist)}`
+      `/api/search/resolve-audio?songId=${encodeURIComponent(song.id)}&title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(song.artist)}`
     );
     const data = res.ok ? await res.json() : null;
     if (usePlaybackSessionStore.getState().isRemoteMode || get().currentSong?.id !== song.id) return;
 
-    if (data?.audioUrl) {
+    const resolvedUrl = data?.audioUrl || data?.streamUrl;
+    if (resolvedUrl && !isWebpageUrl(resolvedUrl)) {
       set({
         activeAudioVideoId: null,
         isAudioStreamMode: false,
+        playbackError: null,
         duration: data.isPreview
           ? Math.round((data.actualAudioDurationMs || 30000) / 1000)
           : Math.round((data.durationMs || song.durationMs || 0) / 1000),
       });
-      await webAudioPlayer.play({ ...song, uri: data.audioUrl }, crossfade);
+      if (typeof (webAudioPlayer as any).setPlaybackRate === 'function') {
+        webAudioPlayer.setPlaybackRate(get().playbackSpeed || 1.0);
+      }
+      await webAudioPlayer.play({ ...song, uri: resolvedUrl }, crossfade);
       publishLocalPlaybackState(get, true);
       return;
     }
   } catch {
-    // Ignore and stop cleanly below
+    // Handled cleanly below
   }
 
   if (get().currentSong?.id === song.id) {
-    set({ activeAudioVideoId: null, isAudioStreamMode: false, isPlaying: false });
+    set({
+      activeAudioVideoId: null,
+      isAudioStreamMode: false,
+      isPlaying: false,
+      isBuffering: false,
+      playbackError: 'No authorized audio stream is available for in-app playback of this song.',
+    });
     publishLocalPlaybackState(get, true);
   }
 };
@@ -931,7 +962,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     const isDirectAudioSource = (u?: string | null): boolean => {
       if (!u || typeof u !== 'string') return false;
-      return !/^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be|open\.spotify\.com|music\.apple\.com)\//i.test(u);
+      return !isWebpageUrl(u) && !isPreviewClipUrl(u);
     };
 
     const hasDirectAudio = Boolean(
@@ -941,73 +972,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       song.source === 'DOWNLOADED' ||
       isDirectAudioSource(song.uri) ||
       isDirectAudioSource((song as any).fullAudioUrl) ||
-      isDirectAudioSource((song as any).previewUrl) ||
-      isDirectAudioSource(song.externalUrl)
+      isDirectAudioSource((song as any).streamUrl)
     );
 
-    const fallbackToYouTubeOrDirect = (targetSong: Song, withCrossfade: boolean, posSec: number) => {
-      let resolvedVideoId = targetSong.videoId;
-      if (!resolvedVideoId) {
-        if (targetSong.id.startsWith('yt_')) {
-          resolvedVideoId = targetSong.id.replace('yt_', '');
-        } else if (targetSong.externalUrl) {
-          const match = targetSong.externalUrl.match(/(?:v=|embed\/|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-          if (match) resolvedVideoId = match[1];
-        }
-      }
-
-      if (resolvedVideoId) {
-        webAudioPlayer.pause();
-        set({
-          currentSong: { ...targetSong, videoId: resolvedVideoId },
-          isPlaying: true,
-          playbackIntent: 'play',
-          userPlayInitiated: true,
-          currentTime: posSec,
-          activeAudioVideoId: resolvedVideoId,
-          isAudioStreamMode: true,
-          duration: Math.round((targetSong.durationMs || 0) / 1000) || 240,
-        });
-        publishLocalPlaybackState(get, true);
-        persistPlaybackSession(get, true);
-      } else {
-        fetch(
-          `/api/search/resolve-stream?title=${encodeURIComponent(targetSong.title)}&artist=${encodeURIComponent(targetSong.artist)}`
-        )
-          .then((res) => (res.ok ? res.json() : null))
-          .then((data) => {
-            if (usePlaybackSessionStore.getState().isRemoteMode || get().currentSong?.id !== targetSong.id) return;
-            if (data && data.videoId) {
-              webAudioPlayer.pause();
-              set({
-                currentSong: { ...targetSong, videoId: data.videoId },
-                isPlaying: true,
-                currentTime: posSec,
-                activeAudioVideoId: data.videoId,
-                isAudioStreamMode: true,
-                duration: Math.round((data.durationMs || 240000) / 1000),
-              });
-              publishLocalPlaybackState(get, true);
-              persistPlaybackSession(get, true);
-            } else {
-              void fallbackToDirectAudio(targetSong, withCrossfade, get, set);
-            }
-          })
-          .catch(() => {
-            void fallbackToDirectAudio(targetSong, withCrossfade, get, set);
-          });
-      }
-    };
-
     if (hasDirectAudio) {
-      // Primary playback engine: Persistent HTMLAudioElement (WebAudioPlayer)
-      // Halts YouTube engine so multiple audio elements never play simultaneously
-      if (get().activeAudioVideoId) {
-        emitAudioSignal('PAUSE');
-      }
+      // Primary native HTML5 audio engine (WebAudioPlayer) — never embeds YouTube or external redirects
       set({
         activeAudioVideoId: null,
         isAudioStreamMode: false,
+        playbackError: null,
+        isBuffering: false,
         currentSong: song,
         isPlaying: true,
         playbackIntent: 'play',
@@ -1015,6 +989,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         currentTime: initialPositionSec,
         duration: Math.round((song.durationMs || 0) / 1000) || 0,
       });
+      if (typeof (webAudioPlayer as any).setPlaybackRate === 'function') {
+        webAudioPlayer.setPlaybackRate(get().playbackSpeed || 1.0);
+      }
       const playPromise = webAudioPlayer.play(song, crossfade, initialPositionSec);
       if (playPromise && typeof playPromise.then === 'function') {
         void playPromise.then(() => {
@@ -1026,69 +1003,74 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       publishLocalPlaybackState(get, true);
       persistPlaybackSession(get, true);
     } else {
-      let resolvedVideoId = song.videoId;
-      if (!resolvedVideoId) {
-        if (song.id.startsWith('yt_')) {
-          resolvedVideoId = song.id.replace('yt_', '');
-        } else if (song.externalUrl) {
-          const match = song.externalUrl.match(/(?:v=|embed\/|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-          if (match) resolvedVideoId = match[1];
-        }
-      }
+      // Synchronous native playback intent state update before backend stream lookup
+      set({
+        currentSong: song,
+        isPlaying: true,
+        playbackIntent: 'play',
+        userPlayInitiated: true,
+        currentTime: initialPositionSec,
+        activeAudioVideoId: null,
+        isAudioStreamMode: false,
+        isBuffering: true,
+        playbackError: null,
+        duration: Math.round((song.durationMs || 0) / 1000) || 240,
+      });
 
-      if (resolvedVideoId) {
-        fallbackToYouTubeOrDirect(song, crossfade, initialPositionSec);
-      } else {
-        // Immediate synchronous state update
-        set({
-          currentSong: song,
-          isPlaying: true,
-          playbackIntent: 'play',
-          userPlayInitiated: true,
-          currentTime: initialPositionSec,
-          activeAudioVideoId: null,
-          isAudioStreamMode: false,
-          duration: Math.round((song.durationMs || 0) / 1000) || 240,
-        });
+      fetch(
+        `/api/search/resolve-audio?songId=${encodeURIComponent(song.id)}&title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(song.artist)}`
+      )
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (usePlaybackSessionStore.getState().isRemoteMode || get().currentSong?.id !== song.id) return;
+          const resolvedUrl = data?.audioUrl || data?.streamUrl;
+          if (resolvedUrl && !isWebpageUrl(resolvedUrl)) {
+            const resolvedDuration = data.isPreview
+              ? Math.round((data.actualAudioDurationMs || 30000) / 1000)
+              : Math.round((data.durationMs || song.durationMs || 0) / 1000) || 240;
 
-        // 1. Attempt to resolve direct HTTPS audio stream first for background Chrome/mobile playback
-        fetch(
-          `/api/search/resolve-audio?title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(song.artist)}`
-        )
-          .then((res) => (res.ok ? res.json() : null))
-          .then((data) => {
-            if (usePlaybackSessionStore.getState().isRemoteMode || get().currentSong?.id !== song.id) return;
-            if (data && data.audioUrl && isDirectAudioSource(data.audioUrl)) {
-              // Direct audio stream successfully resolved!
-              if (get().activeAudioVideoId) emitAudioSignal('PAUSE');
-              const resolvedDuration = data.isPreview
-                ? Math.round((data.actualAudioDurationMs || 30000) / 1000)
-                : Math.round((data.durationMs || song.durationMs || 0) / 1000) || 240;
-
-              const updatedSong = { ...song, uri: data.audioUrl };
-              set({
-                activeAudioVideoId: null,
-                isAudioStreamMode: false,
-                currentSong: updatedSong,
-                isPlaying: true,
-                playbackIntent: 'play',
-                userPlayInitiated: true,
-                currentTime: initialPositionSec,
-                duration: resolvedDuration,
-              });
-              void webAudioPlayer.play(updatedSong, crossfade, initialPositionSec);
-              publishLocalPlaybackState(get, true);
-              persistPlaybackSession(get, true);
-              return;
+            const updatedSong = { ...song, uri: resolvedUrl };
+            set({
+              activeAudioVideoId: null,
+              isAudioStreamMode: false,
+              isBuffering: false,
+              playbackError: null,
+              currentSong: updatedSong,
+              isPlaying: true,
+              playbackIntent: 'play',
+              userPlayInitiated: true,
+              currentTime: initialPositionSec,
+              duration: resolvedDuration,
+            });
+            if (typeof (webAudioPlayer as any).setPlaybackRate === 'function') {
+              webAudioPlayer.setPlaybackRate(get().playbackSpeed || 1.0);
             }
+            void webAudioPlayer.play(updatedSong, crossfade, initialPositionSec);
+            publishLocalPlaybackState(get, true);
+            persistPlaybackSession(get, true);
+            return;
+          }
 
-            // 2. Direct audio not found. Fall back to secondary YouTube Audio Engine
-            fallbackToYouTubeOrDirect(song, crossfade, initialPositionSec);
-          })
-          .catch(() => {
-            fallbackToYouTubeOrDirect(song, crossfade, initialPositionSec);
+          set({
+            activeAudioVideoId: null,
+            isAudioStreamMode: false,
+            isBuffering: false,
+            isPlaying: false,
+            playbackError: 'No authorized audio stream is available for in-app playback of this song.',
           });
-      }
+          publishLocalPlaybackState(get, true);
+        })
+        .catch(() => {
+          if (get().currentSong?.id === song.id) {
+            set({
+              activeAudioVideoId: null,
+              isAudioStreamMode: false,
+              isBuffering: false,
+              isPlaying: false,
+              playbackError: 'Unable to reach SyncWave audio stream right now.',
+            });
+          }
+        });
     }
 
     // Play counting (>=30s or >=50%), duration accumulation, and completion
@@ -1097,9 +1079,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
   const executeLocalPause = () => {
     webAudioPlayer.pause();
-    if (get().isAudioStreamMode) {
-      emitAudioSignal('PAUSE');
-    }
     const currentSong = get().currentSong;
     if (currentSong && playTracking.unreportedDurationSec > 3) {
       flushListeningStats(currentSong, playTracking.unreportedDurationSec * 1000, false);
@@ -1117,25 +1096,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
   const executeLocalResume = () => {
     playTracking.lastProgressTimestamp = Date.now();
     const s = get();
-    if (s.isAudioStreamMode && s.activeAudioVideoId) {
-      emitAudioSignal('PLAY');
-      set({ isPlaying: true, playbackIntent: 'play', userPlayInitiated: true });
-      publishLocalPlaybackState(get, true);
-      persistPlaybackSession(get, true);
-      return;
-    }
     if (s.currentSong) {
-      if (s.currentSong.videoId || (s.currentSong.source === 'YOUTUBE' && !s.currentSong.blob)) {
+      if (!webAudioPlayer.hasActiveAudio?.()) {
         executeLocalPlaySong(s.currentSong, false, s.currentTime, s.queueIndex);
       } else {
-        if (!webAudioPlayer.hasActiveAudio()) {
-          executeLocalPlaySong(s.currentSong, false, s.currentTime, s.queueIndex);
-        } else {
-          webAudioPlayer.resume();
-          set({ isPlaying: true, playbackIntent: 'play', userPlayInitiated: true });
-          publishLocalPlaybackState(get, true);
-          persistPlaybackSession(get, true);
-        }
+        webAudioPlayer.resume();
+        set({ isPlaying: true, playbackIntent: 'play', userPlayInitiated: true, playbackError: null });
+        publishLocalPlaybackState(get, true);
+        persistPlaybackSession(get, true);
       }
     } else if (s.queue.length > 0) {
       executeLocalPlaySong(s.queue[0]);
@@ -1143,11 +1111,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
   };
 
   const executeLocalSeek = (seconds: number) => {
-    if (get().isAudioStreamMode) {
-      emitAudioSignal('SEEK', seconds);
-    } else {
-      webAudioPlayer.seek(seconds);
-    }
+    webAudioPlayer.seek(seconds);
     set({ currentTime: seconds });
     publishLocalPlaybackState(get, true);
     persistPlaybackSession(get, false);
@@ -1156,9 +1120,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
   const executeLocalSetVolume = (vol: number) => {
     const clamped = Math.min(1, Math.max(0, vol));
     webAudioPlayer.setVolume(clamped);
-    if (get().isAudioStreamMode) {
-      emitAudioSignal('VOLUME', clamped);
-    }
     set({ volume: clamped, isMuted: clamped === 0 });
     publishLocalPlaybackState(get, true);
     persistPlaybackSession(get, false);
@@ -1343,12 +1304,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
   });
 
-  // Sync with webAudioPlayer status events only when active locally with HTML5 Audio
+  // Sync with webAudioPlayer status events (sole native in-app playback engine)
   webAudioPlayer.subscribe((status) => {
     const state = get();
     if (!state) return;
     if (usePlaybackSessionStore.getState().isRemoteMode) return;
-    if (state.isAudioStreamMode) return;
     const resolvedDuration =
       status.duration > 0
         ? status.duration
@@ -1357,6 +1317,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           : 0;
     set({
       isPlaying: status.isPlaying,
+      isBuffering: status.isBuffering,
+      playbackError: status.error || null,
       currentTime: status.currentTime,
       duration: resolvedDuration,
       currentSong: status.currentSong,
@@ -1408,6 +1370,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     volume: 0.85,
     playbackSpeed: 1.0,
     isMuted: false,
+    isBuffering: false,
+    playbackError: null,
     isShuffle: false,
     repeatMode: 'OFF',
     queue: [],
@@ -2068,45 +2032,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const s = get();
       const song = s.currentSong;
       if (!song) {
-        set({ isPlaying: false });
+        set({ isPlaying: false, isBuffering: false });
         return;
       }
-
-      const failedSet = failedVideoIdsBySong.get(song.id) ?? new Set<string>();
-      if (s.activeAudioVideoId) {
-        failedSet.add(s.activeAudioVideoId);
-      }
-      failedVideoIdsBySong.set(song.id, failedSet);
-
-      if (failedSet.size < 2) {
-        const exclude = Array.from(failedSet).join(',');
-        fetch(
-          `/api/search/resolve-stream?title=${encodeURIComponent(song.title)}&artist=${encodeURIComponent(
-            song.artist
-          )}&excludeVideoId=${encodeURIComponent(exclude)}`
-        )
-          .then((res) => (res.ok ? res.json() : null))
-          .then((data) => {
-            if (usePlaybackSessionStore.getState().isRemoteMode || get().currentSong?.id !== song.id) return;
-            if (data?.videoId && !failedSet.has(data.videoId)) {
-              set({
-                currentSong: { ...song, videoId: data.videoId },
-                activeAudioVideoId: data.videoId,
-                isAudioStreamMode: true,
-                isPlaying: true,
-                duration: Math.round((data.durationMs || song.durationMs || 240000) / 1000),
-              });
-              publishLocalPlaybackState(get, true);
-            } else {
-              void fallbackToDirectAudio(song, false, get, set);
-            }
-          })
-          .catch(() => {
-            void fallbackToDirectAudio(song, false, get, set);
-          });
-        return;
-      }
-
       void fallbackToDirectAudio(song, false, get, set);
     },
 

@@ -14,7 +14,10 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/types';
 import { useRecommendationStore } from '../../store/useRecommendationStore';
 import { ArtistCard } from '../../components/cards/ArtistCard';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassCardStyle, getGlassChromeStyle, getGlassInputStyle, getGlassShadow } from '../../theme/glass';
+import { useThemedStyles } from '../../theme/useThemedStyles';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,6 +25,8 @@ import { useResponsiveMetrics } from '../../utils/responsive';
 
 export const MusicPreferencesScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {
     selectedLanguages,
     selectedDirectors,
@@ -167,7 +172,7 @@ export const MusicPreferencesScreen: React.FC = () => {
         <TextInput
           style={styles.searchInput}
           placeholder="Search artists, composers, movies..."
-          placeholderTextColor={Colors.textTertiary}
+          placeholderTextColor={colors.textTertiary}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
@@ -207,7 +212,7 @@ export const MusicPreferencesScreen: React.FC = () => {
       {/* Artist Grid */}
       {isLoadingArtists ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator color={Colors.accent} size="small" />
+          <ActivityIndicator color={colors.accent} size="small" />
           <Text style={styles.loadingText}>Loading curated artist catalog with original photos...</Text>
         </View>
       ) : (
@@ -277,83 +282,82 @@ export const MusicPreferencesScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
     flex: 1,
-    backgroundColor: Colors.background
+    backgroundColor: colors.background
   },
   header: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.sm,
-    position: 'relative'
+    position: 'relative' as const,
+    backgroundColor: colors.glassChrome,
   },
   stepBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: Colors.surfaceRaised,
+    alignSelf: 'flex-start' as const,
+    backgroundColor: colors.surfaceRaised,
     borderRadius: Radius.pill,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 2,
     marginBottom: Spacing.xs,
-    borderWidth: 1,
-    borderColor: Colors.hairline
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline
   },
   stepText: {
     ...Typography.caption,
-    color: Colors.accent,
-    fontWeight: '600'
+    color: colors.accent,
+    fontWeight: '600' as const
   },
   title: {
     ...Typography.h2,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   subtitle: {
     ...Typography.bodySmall,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2
   },
   skipButton: {
-    position: 'absolute',
+    position: 'absolute' as const,
     top: Spacing.md,
     right: Spacing.lg,
     padding: Spacing.xs
   },
   skipText: {
     ...Typography.bodyMedium,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   tabContainer: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     marginHorizontal: Spacing.lg,
     marginTop: Spacing.xs,
-    backgroundColor: Colors.surface,
+    ...getGlassCardStyle(colors),
     borderRadius: Radius.pill,
     padding: 3,
-    borderWidth: 1,
-    borderColor: Colors.hairline
   },
   tabButton: {
     flex: 1,
     paddingVertical: Spacing.xs,
     borderRadius: Radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center'
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const
   },
   activeTabButton: {
-    backgroundColor: Colors.surfaceRaised
+    backgroundColor: colors.accentMuted
   },
   tabText: {
     ...Typography.bodySmall,
-    color: Colors.textSecondary,
-    fontWeight: '500'
+    color: colors.textSecondary,
+    fontWeight: '500' as const
   },
   activeTabText: {
-    color: Colors.accent,
-    fontWeight: '700'
+    color: colors.accent,
+    fontWeight: '700' as const
   },
   controlsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     marginHorizontal: Spacing.lg,
     marginTop: Spacing.sm,
     gap: Spacing.xs
@@ -361,31 +365,27 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     height: 38,
-    backgroundColor: Colors.surface,
+    ...getGlassInputStyle(colors),
     borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
     paddingHorizontal: Spacing.sm,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: 12
   },
   bulkButton: {
     paddingHorizontal: Spacing.sm,
     paddingVertical: 8,
     borderRadius: Radius.control,
-    backgroundColor: Colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: Colors.hairline
+    ...getGlassCardStyle(colors),
   },
   bulkText: {
     ...Typography.caption,
-    color: Colors.textSecondary,
-    fontWeight: '600'
+    color: colors.textSecondary,
+    fontWeight: '600' as const
   },
   bulkTextClear: {
     ...Typography.caption,
-    color: Colors.error,
-    fontWeight: '600'
+    color: colors.error,
+    fontWeight: '600' as const
   },
   counterRow: {
     marginHorizontal: Spacing.lg,
@@ -394,53 +394,51 @@ const styles = StyleSheet.create({
   },
   counterText: {
     ...Typography.caption,
-    color: Colors.accent,
-    fontWeight: '600'
+    color: colors.accent,
+    fontWeight: '600' as const
   },
   loadingContainer: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: Spacing.sm
   },
   loadingText: {
     ...Typography.caption,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   artistListContent: {
     paddingHorizontal: Spacing.md,
     paddingBottom: 100
   },
   artistGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between'
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    justifyContent: 'space-between' as const
   },
   artistItemWrapper: {
-    width: '48%',
+    width: '48%' as const,
     marginBottom: Spacing.xs
   },
   viewAllButton: {
-    alignSelf: 'center',
+    alignSelf: 'center' as const,
     paddingVertical: Spacing.md,
     marginTop: Spacing.xs
   },
   viewAllText: {
     ...Typography.bodyMedium,
-    color: Colors.accent,
-    fontWeight: '600'
+    color: colors.accent,
+    fontWeight: '600' as const
   },
   bottomBar: {
-    position: 'absolute',
+    position: 'absolute' as const,
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: Colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: Colors.hairline,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    ...getGlassChromeStyle(colors),
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md
   },
@@ -450,17 +448,18 @@ const styles = StyleSheet.create({
   },
   backText: {
     ...Typography.bodyMedium,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   continueButton: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     borderRadius: Radius.control,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm
+    paddingVertical: Spacing.sm,
+    ...getGlassShadow(colors, false)
   },
   continueText: {
     ...Typography.bodyMedium,
-    color: '#000000',
-    fontWeight: '700'
+    color: colors.accentContrast,
+    fontWeight: '700' as const
   }
 });

@@ -235,19 +235,19 @@ export const OtpVerificationStep: React.FC<OtpVerificationStepProps> = ({
               onPaste={handlePaste}
               disabled={submitting || isExpired}
               aria-label={`Digit ${index + 1} of ${OTP_LENGTH}`}
-              className="h-12 sm:h-13 w-full rounded-lg bg-[#0F0F10] border border-hairline text-center text-lg font-mono font-semibold text-text-primary focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/40 disabled:opacity-50 transition-colors"
+              className="h-12 sm:h-13 w-full rounded-lg lg-input text-center text-lg font-mono font-semibold disabled:opacity-50"
             />
           ))}
         </div>
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200 flex items-start gap-2.5">
-          <ShieldAlert className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-semantic-error flex items-start gap-2.5">
+          <ShieldAlert className="w-4 h-4 text-semantic-error shrink-0 mt-0.5" />
           <div className="space-y-0.5">
             <p>{error}</p>
             {attemptsRemaining !== null && attemptsRemaining > 0 && (
-              <p className="text-red-300/80">
+              <p className="opacity-85">
                 {attemptsRemaining} attempt{attemptsRemaining === 1 ? '' : 's'} remaining before lock.
               </p>
             )}
@@ -256,7 +256,7 @@ export const OtpVerificationStep: React.FC<OtpVerificationStepProps> = ({
       )}
 
       {statusNotice && !error && (
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-semantic-success">
           {statusNotice}
         </div>
       )}
@@ -266,7 +266,7 @@ export const OtpVerificationStep: React.FC<OtpVerificationStepProps> = ({
           type="button"
           onClick={() => void submitCode(code)}
           disabled={submitting || code.length !== OTP_LENGTH || isExpired}
-          className="w-full h-11 rounded-lg bg-accent text-black font-semibold text-sm hover:brightness-110 transition disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full h-11 rounded-lg lg-btn-accent font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {submitting ? 'Verifying code...' : submitLabel}
         </button>

@@ -20,7 +20,7 @@ import { useRecommendationStore } from '../store/useRecommendationStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { usePlaybackSessionStore } from '../store/usePlaybackSessionStore';
 import { DevicePickerModal } from '../components/player/DevicePickerModal';
-import { Colors } from '../theme/colors';
+import { useTheme } from '../store/useThemeStore';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -33,7 +33,20 @@ export const RootNavigator: React.FC = () => {
   } = useRecommendationStore();
   const { isAuthenticated, isHydrated, token, hydrate } = useAuthStore();
   const { startSessionSync, stopSessionSync } = usePlaybackSessionStore();
+  const { colors } = useTheme();
   const [isInitializing, setIsInitializing] = useState(true);
+  const styles = React.useMemo(
+    () =>
+      StyleSheet.create({
+        loadingContainer: {
+          flex: 1,
+          backgroundColor: colors.background,
+          justifyContent: 'center',
+          alignItems: 'center'
+        }
+      }),
+    [colors]
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -65,7 +78,7 @@ export const RootNavigator: React.FC = () => {
   if (isInitializing || !isHydrated || (isAuthenticated && isCheckingPreferences)) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={Colors.accent} />
+        <ActivityIndicator size="large" color={colors.accent} />
       </View>
     );
   }
@@ -79,7 +92,7 @@ export const RootNavigator: React.FC = () => {
         initialRouteName={shouldStartOnboarding ? 'LanguageSelection' : 'MainTabs'}
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: Colors.background }
+          contentStyle: { backgroundColor: colors.background }
         }}
       >
       <Stack.Screen name="LanguageSelection" component={LanguageSelectionScreen} />
@@ -115,12 +128,3 @@ export const RootNavigator: React.FC = () => {
     </>
   );
 };
-
-const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    justifyContent: 'center',
-    alignItems: 'center'
-  }
-});

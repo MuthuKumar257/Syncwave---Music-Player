@@ -54,11 +54,11 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({ isOpen, onClos
 
   return (
     <div
-      className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] lg-modal-scrim flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm max-h-[90vh] overflow-y-auto bg-surface border border-hairline rounded-panel p-4 sm:p-5 space-y-4 shadow-subtle"
+        className="w-full max-w-sm max-h-[90vh] overflow-y-auto lg-modal rounded-panel p-4 sm:p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -160,7 +160,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({ isOpen, onClos
             <button
               type="button"
               onClick={handleApplyDuration}
-              className="w-full py-2 rounded-control bg-primary text-primary-dark hover:bg-white font-semibold transition-colors"
+              className="w-full py-2 rounded-control lg-btn-accent font-semibold"
             >
               Start {selectedMinutes}-minute sleep timer
             </button>
@@ -225,7 +225,7 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({ isOpen, onClos
             <button
               type="button"
               onClick={handleApplyClockTime}
-              className="w-full py-2 rounded-control bg-primary text-primary-dark hover:bg-white font-semibold transition-colors flex items-center justify-center gap-1.5"
+              className="w-full py-2 rounded-control lg-btn-accent font-semibold flex items-center justify-center gap-1.5"
             >
               <Clock className="w-3.5 h-3.5" />
               <span>Pause at {clockHour12.toString().padStart(2, '0')}:{clockMinute} {clockPeriod}</span>

@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { UserProfile, UserSettings } from '../types';
 import { useRecommendationStore } from './useRecommendationStore';
 import { useAnalyticsStore } from './useAnalyticsStore';
+import { THEME_STORAGE_KEY } from '../theme/tokens';
+import { useThemeStore } from './useThemeStore';
 import { usePlayerStore } from './usePlayerStore';
 
 export interface AuthProvidersStatus {
@@ -83,9 +85,13 @@ function safeParseStoredUser(raw: string | null): UserProfile | null {
 }
 
 function safeParseStoredSettings(): UserSettings {
+  const persistedMode =
+    typeof localStorage !== 'undefined' && localStorage.getItem(THEME_STORAGE_KEY) === 'dark'
+      ? 'DARK'
+      : 'LIGHT';
   const defaults: UserSettings = {
     crossfadeDurationSeconds: 3,
-    themeMode: 'DARK',
+    themeMode: persistedMode,
     streamingQuality: 'HIGH',
     offlineCacheLimitMb: 1024,
     autoScheduleEnabled: true
@@ -94,7 +100,16 @@ function safeParseStoredSettings(): UserSettings {
   try {
     const raw = localStorage.getItem('syncwave_settings');
     if (!raw) return defaults;
-    return { ...defaults, ...(JSON.parse(raw) as Partial<UserSettings>) };
+    const parsed = JSON.parse(raw) as Partial<UserSettings>;
+    const normalizedTheme: 'LIGHT' | 'DARK' =
+      localStorage.getItem(THEME_STORAGE_KEY) === 'dark'
+        ? 'DARK'
+        : localStorage.getItem(THEME_STORAGE_KEY) === 'light'
+          ? 'LIGHT'
+          : parsed.themeMode === 'DARK'
+            ? 'DARK'
+            : 'LIGHT';
+    return { ...defaults, ...parsed, themeMode: normalizedTheme };
   } catch {
     return defaults;
   }
@@ -103,9 +118,23 @@ function safeParseStoredSettings(): UserSettings {
 function saveSession(set: any, data: { token: string; user: UserProfile; settings?: UserSettings }) {
   localStorage.setItem('syncwave_token', data.token);
   localStorage.setItem('syncwave_user', JSON.stringify(data.user));
-  if (data.settings) {
+  const localExplicitTheme = localStorage.getItem(THEME_STORAGE_KEY);
+  const resolvedSettings: UserSettings | undefined = data.settings
+    ? {
+        ...data.settings,
+        themeMode:
+          localExplicitTheme === 'dark'
+            ? 'DARK'
+            : localExplicitTheme === 'light'
+              ? 'LIGHT'
+              : data.settings.themeMode === 'DARK'
+                ? 'DARK'
+                : 'LIGHT'
+      }
+    : undefined;
+  if (resolvedSettings) {
     try {
-      localStorage.setItem('syncwave_settings', JSON.stringify(data.settings));
+      localStorage.setItem('syncwave_settings', JSON.stringify(resolvedSettings));
     } catch {
       // Ignore storage quota error
     }
@@ -113,7 +142,7 @@ function saveSession(set: any, data: { token: string; user: UserProfile; setting
   set({
     user: data.user,
     token: data.token,
-    settings: data.settings || safeParseStoredSettings(),
+    settings: resolvedSettings || safeParseStoredSettings(),
     isAuthenticated: true
   });
   // Restore preferences BEFORE fetching recommendations to prevent onboarding race
@@ -419,7 +448,19 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
     updateSettings: async (newSettings) => {
       const current = get().settings || safeParseStoredSettings();
-      const merged: UserSettings = { ...current, ...newSettings };
+      const merged: UserSettings = {
+        ...current,
+        ...newSettings,
+        themeMode:
+          newSettings.themeMode === 'DARK'
+            ? 'DARK'
+            : newSettings.themeMode === 'LIGHT'
+              ? 'LIGHT'
+              : current.themeMode
+      };
+      if (newSettings.themeMode === 'DARK' || newSettings.themeMode === 'LIGHT') {
+        useThemeStore.getState().setTheme(newSettings.themeMode === 'DARK' ? 'dark' : 'light');
+      }
       try {
         localStorage.setItem('syncwave_settings', JSON.stringify(merged));
       } catch {

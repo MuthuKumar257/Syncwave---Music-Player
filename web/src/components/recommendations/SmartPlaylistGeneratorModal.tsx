@@ -95,8 +95,8 @@ export const SmartPlaylistGeneratorModal: React.FC<SmartPlaylistGeneratorModalPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm select-none">
-      <div className="relative w-full max-w-xl bg-surface border border-hairline rounded-panel shadow-subtle overflow-hidden flex flex-col max-h-[85vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 lg-modal-scrim select-none">
+      <div className="relative w-full max-w-xl lg-modal rounded-panel overflow-hidden flex flex-col max-h-[85vh]">
         {/* Header */}
         <div className="p-5 border-b border-hairline flex items-center justify-between">
           <div>
@@ -216,7 +216,7 @@ export const SmartPlaylistGeneratorModal: React.FC<SmartPlaylistGeneratorModalPr
             <button
               onClick={handleGenerate}
               disabled={isGenerating}
-              className="w-full py-2 rounded-control bg-primary text-primary-dark hover:bg-white text-xs font-medium shadow-subtle transition-colors flex items-center justify-center gap-1.5"
+              className="w-full py-2 rounded-control lg-btn-accent text-xs font-semibold flex items-center justify-center gap-1.5"
             >
               {isGenerating ? (
                 <>
@@ -243,7 +243,7 @@ export const SmartPlaylistGeneratorModal: React.FC<SmartPlaylistGeneratorModalPr
                 <div className="flex items-center gap-2">
                   <button
                     onClick={handlePlayAll}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-control bg-primary text-primary-dark hover:bg-white text-xs font-medium"
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-control lg-btn-accent text-xs font-semibold"
                   >
                     <Play className="w-3 h-3 fill-current ml-0.5" />
                     <span>Play</span>

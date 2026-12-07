@@ -23,7 +23,9 @@ import { useSearchStore } from '../../store/useSearchStore';
 import { useRecommendationStore } from '../../store/useRecommendationStore';
 import { SaveToPlaylistModal } from './SaveToPlaylistModal';
 import { shareSong } from '../../utils/shareUtils';
-import { Colors } from '../../theme/colors';
+import { ThemeColors } from '../../theme/tokens';
+import { useThemedStyles } from '../../theme/useThemedStyles';
+import { getGlassModalStyle } from '../../theme/glass';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 
@@ -48,6 +50,7 @@ export const SongContextMenuModal: React.FC<SongContextMenuModalProps> = ({
   onClose,
   onTrackDeleted
 }) => {
+  const styles = useThemedStyles(createStyles);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { playTrack, playNextInQueue, addToQueue, removeFromQueue } = usePlayerStore();
   const { isFavorite, toggleFavorite, removeTrackFromPlaylist, removeSongFromLibrary } = useLibraryStore();
@@ -411,6 +414,7 @@ export const SongMenuButton: React.FC<SongMenuButtonProps> = ({
   size = 'md',
   onTrackDeleted
 }) => {
+  const styles = useThemedStyles(createStyles);
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -441,10 +445,10 @@ export const SongMenuButton: React.FC<SongMenuButtonProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    backgroundColor: colors.scrim,
     justifyContent: 'flex-end',
     alignItems: 'center',
     paddingBottom: 24
@@ -453,32 +457,24 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject
   },
   menuCard: {
+    ...getGlassModalStyle(colors),
     width: '92%',
     maxWidth: 400,
     maxHeight: '84%',
-    backgroundColor: '#18181b', // dark charcoal background
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    borderColor: '#27272a',
-    padding: Spacing.md,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.55,
-    shadowRadius: 20,
-    elevation: 24
+    padding: Spacing.md
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingBottom: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: '#27272a'
+    borderBottomColor: colors.hairline
   },
   artwork: {
     width: 44,
     height: 44,
     borderRadius: Radius.control,
-    backgroundColor: '#27272a'
+    backgroundColor: colors.surfaceRaised
   },
   headerInfo: {
     flex: 1,
@@ -488,16 +484,16 @@ const styles = StyleSheet.create({
   songTitle: {
     ...Typography.bodyMedium,
     fontWeight: '700',
-    color: '#ffffff'
+    color: colors.textPrimary
   },
   songArtist: {
     ...Typography.caption,
-    color: '#a1a1aa',
+    color: colors.textSecondary,
     marginTop: 2
   },
   headerCloseIcon: {
     fontSize: 16,
-    color: '#a1a1aa',
+    color: colors.textSecondary,
     padding: 4
   },
   optionsList: {
@@ -514,32 +510,32 @@ const styles = StyleSheet.create({
     fontSize: 16,
     width: 26,
     textAlign: 'center',
-    color: '#ffffff',
+    color: colors.textPrimary,
     marginRight: Spacing.sm
   },
   menuLabel: {
     ...Typography.body2,
     fontWeight: '500',
-    color: '#ffffff'
+    color: colors.textPrimary
   },
   heartActive: {
-    color: Colors.accent
+    color: colors.accent
   },
   heartActiveText: {
-    color: Colors.accent
+    color: colors.accent
   },
   downloadActive: {
-    color: Colors.accent
+    color: colors.accent
   },
   downloadActiveText: {
-    color: Colors.accent
+    color: colors.accent
   },
   deleteColor: {
-    color: '#ef4444' // semantic red
+    color: colors.error
   },
   divider: {
     height: 1,
-    backgroundColor: '#27272a',
+    backgroundColor: colors.hairline,
     marginVertical: 4
   },
   triggerBtn: {
@@ -554,10 +550,10 @@ const styles = StyleSheet.create({
   },
   triggerDots: {
     fontSize: 18,
-    color: '#a1a1aa',
+    color: colors.textSecondary,
     fontWeight: '700'
   },
   triggerDotsSm: {
     fontSize: 15
   }
-});
+} as const);

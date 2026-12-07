@@ -32,11 +32,11 @@ export const DevicePickerModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 select-none"
+      className="fixed inset-0 z-50 lg-modal-scrim flex items-end sm:items-center justify-center p-0 sm:p-4 select-none"
       onClick={() => setDevicePickerOpen(false)}
     >
       <div
-        className="w-full sm:max-w-md rounded-t-2xl sm:rounded-card bg-surface border border-hairline shadow-subtle overflow-hidden"
+        className="w-full sm:max-w-md rounded-t-2xl sm:rounded-card lg-modal overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-hairline flex items-center justify-between">
@@ -69,7 +69,7 @@ export const DevicePickerModal: React.FC = () => {
               <Link
                 to="/login"
                 onClick={() => setDevicePickerOpen(false)}
-                className="inline-flex items-center justify-center h-9 px-4 rounded-control bg-accent text-black text-xs font-semibold hover:brightness-110 transition"
+                className="inline-flex items-center justify-center h-9 px-4 rounded-control lg-btn-accent text-xs font-semibold"
               >
                 Sign in to link devices
               </Link>
@@ -92,7 +92,7 @@ export const DevicePickerModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void transferPlayback(myDeviceId)}
-                    className="shrink-0 px-2.5 py-1.5 rounded-control bg-accent text-black text-[11px] font-semibold hover:brightness-110 transition"
+                    className="shrink-0 px-2.5 py-1.5 rounded-control lg-btn-accent text-[11px] font-semibold"
                   >
                     Play here
                   </button>
@@ -100,7 +100,7 @@ export const DevicePickerModal: React.FC = () => {
               </div>
 
               {transferError && (
-                <div className="rounded-control border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+                <div className="rounded-control border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-semantic-error">
                   {transferError}
                 </div>
               )}

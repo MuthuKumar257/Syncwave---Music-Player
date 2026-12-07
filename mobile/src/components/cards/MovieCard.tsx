@@ -1,7 +1,9 @@
 import React from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { MovieSoundtrack, Track } from '../../api/types';
-import { Colors } from '../../theme/colors';
+import { useThemedStyles } from '../../theme/useThemedStyles';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassCardStyle } from '../../theme/glass';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { usePlayerStore } from '../../store/usePlayerStore';
@@ -13,6 +15,7 @@ interface MovieCardProps {
 }
 
 export const MovieCard: React.FC<MovieCardProps> = ({ movie, onPressMovie, onTrackPress }) => {
+  const styles = useThemedStyles(createStyles);
   const { playTrack } = usePlayerStore();
 
   const handlePlayAll = () => {
@@ -69,12 +72,9 @@ export const MovieCard: React.FC<MovieCardProps> = ({ movie, onPressMovie, onTra
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
+    ...getGlassCardStyle(colors),
     padding: Spacing.md,
     marginBottom: Spacing.md
   },
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: Radius.control,
-    backgroundColor: Colors.surfaceRaised
+    backgroundColor: colors.surfaceRaised
   },
   headerInfo: {
     flex: 1,
@@ -94,12 +94,12 @@ const styles = StyleSheet.create({
   },
   movieTitle: {
     ...Typography.bodyMedium,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: 15
   },
   composer: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   metaRow: {
@@ -109,35 +109,35 @@ const styles = StyleSheet.create({
   },
   languageBadge: {
     ...Typography.monoSmall,
-    color: Colors.accent,
-    backgroundColor: Colors.accentMuted,
+    color: colors.accent,
+    backgroundColor: colors.accentMuted,
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: Radius.tag
   },
   tracksCount: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginLeft: Spacing.sm
   },
   playButton: {
     width: 36,
     height: 36,
     borderRadius: Radius.control,
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: Spacing.sm
   },
   playIcon: {
     fontSize: 12,
-    color: '#000000',
+    color: colors.accentContrast,
     marginLeft: 2
   },
   trackList: {
     marginTop: Spacing.md,
     borderTopWidth: 1,
-    borderTopColor: Colors.hairline,
+    borderTopColor: colors.hairline,
     paddingTop: Spacing.sm
   },
   trackItem: {
@@ -147,16 +147,16 @@ const styles = StyleSheet.create({
   },
   trackIndex: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     width: 20
   },
   trackName: {
     ...Typography.body2,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     flex: 1
   },
   trackDuration: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   }
-});
+} as const);

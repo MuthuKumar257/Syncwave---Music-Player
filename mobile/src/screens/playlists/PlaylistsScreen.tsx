@@ -18,13 +18,18 @@ import { MobilePlaylist, useLibraryStore } from '../../store/useLibraryStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { PlaylistOptionsMenuModal } from '../../components/common/PlaylistOptionsMenuModal';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassCardStyle, getGlassInputStyle, getGlassPanelStyle, getGlassShadow } from '../../theme/glass';
+import { useThemedStyles } from '../../theme/useThemedStyles';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { useBottomBarOffset } from '../../utils/responsive';
 
 export const PlaylistsScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { isAuthenticated, user } = useAuthStore();
   const {
     playlists,
@@ -152,7 +157,7 @@ export const PlaylistsScreen: React.FC = () => {
           <TextInput
             style={styles.searchInput}
             placeholder="Search playlists..."
-            placeholderTextColor={Colors.textTertiary}
+            placeholderTextColor={colors.textTertiary}
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
@@ -188,7 +193,7 @@ export const PlaylistsScreen: React.FC = () => {
                 <TextInput
                   style={styles.formInput}
                   placeholder="Playlist name..."
-                  placeholderTextColor={Colors.textTertiary}
+                  placeholderTextColor={colors.textTertiary}
                   value={newName}
                   onChangeText={setNewName}
                   autoFocus
@@ -196,7 +201,7 @@ export const PlaylistsScreen: React.FC = () => {
                 <TextInput
                   style={[styles.formInput, { marginTop: Spacing.xs }]}
                   placeholder="Description (optional)..."
-                  placeholderTextColor={Colors.textTertiary}
+                  placeholderTextColor={colors.textTertiary}
                   value={newDesc}
                   onChangeText={setNewDesc}
                 />
@@ -229,7 +234,7 @@ export const PlaylistsScreen: React.FC = () => {
 
             {isLoading && playlists.length === 0 ? (
               <View style={styles.loadingBox}>
-                <ActivityIndicator size="small" color={Colors.accent} />
+                <ActivityIndicator size="small" color={colors.accent} />
                 <Text style={styles.loadingText}>Loading playlists...</Text>
               </View>
             ) : filteredPlaylists.length === 0 ? (
@@ -316,124 +321,117 @@ export const PlaylistsScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
     flex: 1,
-    backgroundColor: Colors.background
+    backgroundColor: colors.background
   },
   header: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.glassChrome
   },
   headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between'
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const
   },
   title: {
     ...Typography.h2,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   subtitle: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   createBtn: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs + 2,
-    borderRadius: Radius.control
+    borderRadius: Radius.control,
+    ...getGlassShadow(colors, false)
   },
   createBtnText: {
     ...Typography.caption,
-    color: '#000',
-    fontWeight: '700'
+    color: colors.accentContrast,
+    fontWeight: '700' as const
   },
   searchInput: {
     marginTop: Spacing.sm,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassInputStyle(colors),
     borderRadius: Radius.control,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs + 2,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: 13
   },
   scrollContent: {
     padding: Spacing.lg
   },
   guestCard: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.md,
+    ...getGlassPanelStyle(colors),
+    borderRadius: Radius.panel,
     padding: Spacing.lg,
-    alignItems: 'center'
+    alignItems: 'center' as const
   },
   guestTitle: {
     ...Typography.h3,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   guestSubtitle: {
     ...Typography.caption,
-    color: Colors.textSecondary,
-    textAlign: 'center',
+    color: colors.textSecondary,
+    textAlign: 'center' as const,
     marginTop: Spacing.xs
   },
   guestActions: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: Spacing.sm,
     marginTop: Spacing.md
   },
   guestPrimaryBtn: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
-    borderRadius: Radius.control
+    borderRadius: Radius.control,
+    ...getGlassShadow(colors, false)
   },
   guestPrimaryText: {
     ...Typography.caption,
-    color: '#000',
-    fontWeight: '700'
+    color: colors.accentContrast,
+    fontWeight: '700' as const
   },
   guestSecondaryBtn: {
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassCardStyle(colors),
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderRadius: Radius.control
   },
   guestSecondaryText: {
     ...Typography.caption,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   createForm: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.md,
+    ...getGlassPanelStyle(colors),
+    borderRadius: Radius.panel,
     padding: Spacing.md,
     marginBottom: Spacing.md
   },
   formInput: {
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassInputStyle(colors),
     borderRadius: Radius.control,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: 14
   },
   formActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
+    flexDirection: 'row' as const,
+    justifyContent: 'flex-end' as const,
     gap: Spacing.sm,
     marginTop: Spacing.sm
   },
@@ -443,23 +441,24 @@ const styles = StyleSheet.create({
   },
   cancelBtnText: {
     ...Typography.caption,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   confirmBtn: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs + 2,
-    borderRadius: Radius.control
+    borderRadius: Radius.control,
+    ...getGlassShadow(colors, false)
   },
   confirmBtnText: {
     ...Typography.caption,
-    color: '#000',
-    fontWeight: '700'
+    color: colors.accentContrast,
+    fontWeight: '700' as const
   },
   errorBox: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     backgroundColor: 'rgba(239,68,68,0.12)',
     borderWidth: 1,
     borderColor: 'rgba(239,68,68,0.3)',
@@ -469,59 +468,55 @@ const styles = StyleSheet.create({
   },
   errorText: {
     ...Typography.caption,
-    color: '#EF4444',
+    color: colors.error,
     flex: 1
   },
   retryText: {
     ...Typography.caption,
-    color: Colors.accent,
-    fontWeight: '600',
+    color: colors.accent,
+    fontWeight: '600' as const,
     marginLeft: Spacing.sm
   },
   loadingBox: {
-    alignItems: 'center',
+    alignItems: 'center' as const,
     paddingVertical: Spacing.xl,
     gap: Spacing.xs
   },
   loadingText: {
     ...Typography.caption,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   emptyBox: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.md,
+    ...getGlassPanelStyle(colors),
+    borderRadius: Radius.panel,
     padding: Spacing.xl,
-    alignItems: 'center'
+    alignItems: 'center' as const
   },
   emptyTitle: {
     ...Typography.h3,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   emptySubtitle: {
     ...Typography.caption,
-    color: Colors.textTertiary,
-    textAlign: 'center',
+    color: colors.textTertiary,
+    textAlign: 'center' as const,
     marginTop: Spacing.xs
   },
   grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
     gap: Spacing.sm
   },
   card: {
-    width: '48%',
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.md,
+    width: '48%' as const,
+    ...getGlassCardStyle(colors),
+    borderRadius: Radius.card,
     padding: Spacing.md
   },
   cardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'flex-start' as const,
     marginBottom: Spacing.sm
   },
   artwork: {
@@ -533,56 +528,52 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: Radius.control,
-    backgroundColor: Colors.surfaceElevated,
-    alignItems: 'center',
-    justifyContent: 'center'
+    backgroundColor: colors.surfaceRaised,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const
   },
   artworkGlyph: {
-    color: Colors.accent,
+    color: colors.accent,
     fontSize: 18
   },
   menuDots: {
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontSize: 18,
     paddingHorizontal: 4
   },
   cardName: {
     ...Typography.body,
-    fontWeight: '600',
-    color: Colors.textPrimary
+    fontWeight: '600' as const,
+    color: colors.textPrimary
   },
   cardMeta: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   cardActions: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: Spacing.xs,
     marginTop: Spacing.sm
   },
   playPill: {
     flex: 1,
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassInputStyle(colors),
     borderRadius: Radius.control,
     paddingVertical: 6,
-    alignItems: 'center'
+    alignItems: 'center' as const
   },
   playPillText: {
     ...Typography.caption,
-    color: Colors.textPrimary,
-    fontWeight: '600'
+    color: colors.textPrimary,
+    fontWeight: '600' as const
   },
   shufflePill: {
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassInputStyle(colors),
     borderRadius: Radius.control,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    alignItems: 'center'
+    alignItems: 'center' as const
   },
   shufflePillText: {
     fontSize: 12

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Colors } from '../../theme/colors';
+import { useThemedStyles } from '../../theme/useThemedStyles';
+import { ThemeColors } from '../../theme/tokens';
 import { Typography } from '../../theme/typography';
 import { Spacing } from '../../theme/spacing';
 
@@ -17,6 +18,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
   actionText,
   onAction
 }) => {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.container}>
       <View style={styles.textContainer}>
@@ -32,7 +34,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -45,16 +47,16 @@ const styles = StyleSheet.create({
   },
   title: {
     ...Typography.title,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   subtitle: {
     ...Typography.small,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   actionText: {
     ...Typography.body2,
-    color: Colors.accent,
+    color: colors.accent,
     fontWeight: '500'
   }
-});
+} as const);

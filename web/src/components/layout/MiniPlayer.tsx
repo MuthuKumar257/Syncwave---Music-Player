@@ -6,6 +6,7 @@ import {
   SkipForward,
   Shuffle,
   Repeat,
+  Repeat1,
   Volume2,
   VolumeX,
   Maximize2,
@@ -95,10 +96,10 @@ export const MiniPlayer: React.FC = () => {
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   return (
-    <div className="bg-surface border-t border-hairline px-3 md:px-4 py-1.5 md:py-2 flex flex-col z-30 select-none shrink-0">
+    <div className="lg-player-bar mx-2 mb-2 md:mx-3 md:mb-2.5 rounded-panel px-3 md:px-4 py-1.5 md:py-2 flex flex-col z-30 select-none shrink-0">
       {/* Remote Playback Status Banner when another device owns audio */}
       {isRemoteMode && (
-        <div className="mb-1.5 -mx-3 md:-mx-4 -mt-1.5 md:-mt-2 px-3 md:px-4 py-1 bg-accent/15 border-b border-accent/30 flex items-center justify-between gap-2 text-[10px] md:text-[11px]">
+        <div className="mb-1.5 -mx-3 md:-mx-4 -mt-1.5 md:-mt-2 px-3 md:px-4 py-1 bg-accent/15 border-b border-accent/30 rounded-t-panel flex items-center justify-between gap-2 text-[10px] md:text-[11px]">
           <div className="flex items-center gap-1.5 text-accent font-medium min-w-0">
             <MonitorSpeaker className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">
@@ -109,7 +110,7 @@ export const MiniPlayer: React.FC = () => {
             <button
               type="button"
               onClick={() => void transferPlayback(myDeviceId)}
-              className="px-2 py-0.5 rounded bg-accent text-black font-semibold hover:brightness-110 transition text-[10px]"
+              className="px-2 py-0.5 rounded lg-btn-accent font-semibold text-[10px]"
             >
               Play here
             </button>
@@ -134,7 +135,7 @@ export const MiniPlayer: React.FC = () => {
           onChange={(e) => seek(parseFloat(e.target.value))}
           className="w-full h-1 bg-surface-elevated appearance-none cursor-pointer rounded overflow-hidden"
           style={{
-            background: `linear-gradient(to right, #F59E0B 0%, #F59E0B ${progressPercent}%, rgba(237, 237, 237, 0.12) ${progressPercent}%, rgba(237, 237, 237, 0.12) 100%)`
+            background: `linear-gradient(to right, var(--color-accent) 0%, var(--color-accent) ${progressPercent}%, var(--sw-slider-track) ${progressPercent}%, var(--sw-slider-track) 100%)`
           }}
         />
       </div>
@@ -206,7 +207,7 @@ export const MiniPlayer: React.FC = () => {
           <button
             type="button"
             onClick={togglePlay}
-            className="w-8 h-8 rounded-full bg-accent text-black hover:brightness-110 flex items-center justify-center transition-all active:scale-95 shadow-subtle shrink-0 tap-press"
+            className="w-8 h-8 rounded-full lg-btn-accent flex items-center justify-center shrink-0 tap-press"
             title={isPlaying ? 'Pause' : 'Play'}
             aria-label={isPlaying ? 'Pause' : 'Play'}
           >
@@ -341,7 +342,7 @@ export const MiniPlayer: React.FC = () => {
 
             <button
               onClick={togglePlay}
-              className="w-8 h-8 rounded-control bg-primary text-primary-dark hover:bg-white flex items-center justify-center transition-colors active:scale-95 shadow-subtle"
+              className="w-8 h-8 rounded-control bg-primary text-primary-dark hover:brightness-110 flex items-center justify-center transition-all active:scale-95 shadow-subtle"
               title={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? (
@@ -362,11 +363,16 @@ export const MiniPlayer: React.FC = () => {
             <button
               onClick={toggleRepeat}
               className={`p-1.5 rounded-control transition-colors ${
-                repeatMode !== 'OFF' ? 'text-text-primary' : 'text-text-muted hover:text-text-secondary'
+                repeatMode !== 'OFF' ? 'text-accent' : 'text-text-muted hover:text-text-secondary'
               }`}
-              title="Repeat"
+              title={`Repeat: ${repeatMode}`}
+              aria-label={`Repeat: ${repeatMode}`}
             >
-              <Repeat className="w-3.5 h-3.5" />
+              {repeatMode === 'ONE' ? (
+                <Repeat1 className="w-3.5 h-3.5" />
+              ) : (
+                <Repeat className="w-3.5 h-3.5" />
+              )}
             </button>
           </div>
 

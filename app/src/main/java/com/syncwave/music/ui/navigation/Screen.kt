@@ -28,7 +28,10 @@ sealed class Screen(val route: String, val title: String? = null, val icon: Imag
     }
 
     companion object {
-        val bottomNavDestinations = listOf(Home, Discover, Library, Scheduler, Settings)
+        // Use lazy initialization to avoid a sealed-class <clinit> cycle leaving Screen.Home null
+        val bottomNavDestinations: List<Screen> by lazy {
+            listOf(Home, Discover, Library, Scheduler, Settings)
+        }
     }
 }
 

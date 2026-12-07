@@ -343,7 +343,7 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
         ref={buttonRef}
         type="button"
         onClick={handleToggle}
-        className={`rounded-control flex items-center justify-center transition-colors text-text-muted hover:text-text-primary hover:bg-white/10 ${
+        className={`rounded-control flex items-center justify-center transition-colors text-text-muted hover:text-text-primary hover:bg-surface-hover ${
           buttonSize === 'sm' ? 'w-7 h-7 p-1' : 'w-8 h-8 p-1.5'
         } ${className}`}
         aria-label={`More options for ${song.title}`}
@@ -352,16 +352,16 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
         <MoreVertical className={buttonSize === 'sm' ? 'w-4 h-4' : 'w-4 h-4'} />
       </button>
 
-      {/* Floating Dark Charcoal Context Menu */}
+      {/* Floating Liquid Glass Context Menu */}
       {isOpen && (
         <div
           ref={menuRef}
           style={{ top: menuPosition.top, left: menuPosition.left }}
-          className="fixed z-50 w-56 bg-[#18181b] border border-hairline/80 rounded-card shadow-2xl p-1.5 space-y-1 text-left select-none animate-in fade-in zoom-in-95 duration-100"
+          className="fixed z-50 w-56 lg-menu rounded-card p-1.5 space-y-1 text-left select-none animate-in fade-in zoom-in-95 duration-100"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Menu Song Header */}
-          <div className="flex items-center gap-2.5 p-2 rounded-control bg-white/[0.04] border border-white/5 mb-1">
+          <div className="flex items-center gap-2.5 p-2 rounded-control lg-card mb-1">
             <div className="w-8 h-8 rounded-control overflow-hidden bg-surface-elevated shrink-0">
               <ArtworkImage src={song.artworkUrl} alt={song.title} iconClassName="w-3.5 h-3.5 text-text-muted" />
             </div>
@@ -375,7 +375,7 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
           <button
             type="button"
             onClick={handlePlayNow}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs lg-menu-item group"
           >
             <Play className="w-4 h-4 text-accent shrink-0" />
             <span className="truncate">Play Now</span>
@@ -384,29 +384,29 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
           <button
             type="button"
             onClick={handlePlayNext}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs lg-menu-item group"
           >
-            <ListPlus className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+            <ListPlus className="w-4 h-4 text-text-secondary group-hover:text-text-primary shrink-0" />
             <span className="truncate">Play Next</span>
           </button>
 
           <button
             type="button"
             onClick={handleAddToQueue}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs lg-menu-item group"
           >
-            <ListEnd className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+            <ListEnd className="w-4 h-4 text-text-secondary group-hover:text-text-primary shrink-0" />
             <span className="truncate">Add to Queue</span>
           </button>
 
           <button
             type="button"
             onClick={handleToggleLike}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs lg-menu-item group"
           >
             <Heart
               className={`w-4 h-4 shrink-0 ${
-                isLiked ? 'text-accent fill-accent' : 'text-white/80 group-hover:text-white'
+                isLiked ? 'text-accent fill-accent' : 'text-text-secondary group-hover:text-text-primary'
               }`}
             />
             <span className="truncate">{isLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs'}</span>
@@ -416,14 +416,14 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
             type="button"
             onClick={handleDownload}
             disabled={isDownloading}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:text-white hover:bg-white/10 transition-colors group disabled:opacity-50"
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs lg-menu-item group disabled:opacity-50"
           >
             {isDownloading ? (
               <Loader2 className="w-4 h-4 text-accent animate-spin shrink-0" />
             ) : isSongDownloaded ? (
-              <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+              <Check className="w-4 h-4 text-semantic-success shrink-0" />
             ) : (
-              <Download className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+              <Download className="w-4 h-4 text-text-secondary group-hover:text-text-primary shrink-0" />
             )}
             <span className="truncate">
               {isDownloading
@@ -437,45 +437,45 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
           <button
             type="button"
             onClick={handleOpenSaveToPlaylist}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs lg-menu-item group"
           >
-            <FolderPlus className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+            <FolderPlus className="w-4 h-4 text-text-secondary group-hover:text-text-primary shrink-0" />
             <span className="truncate">Save to Playlist</span>
           </button>
 
           <button
             type="button"
             onClick={handleSongDetails}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs lg-menu-item group"
           >
-            <Info className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+            <Info className="w-4 h-4 text-text-secondary group-hover:text-text-primary shrink-0" />
             <span className="truncate">Song Details</span>
           </button>
 
           <button
             type="button"
             onClick={handleViewArtist}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs lg-menu-item group"
           >
-            <User className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+            <User className="w-4 h-4 text-text-secondary group-hover:text-text-primary shrink-0" />
             <span className="truncate">View Artist</span>
           </button>
 
           <button
             type="button"
             onClick={handleShare}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs lg-menu-item group"
           >
-            <Share2 className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+            <Share2 className="w-4 h-4 text-text-secondary group-hover:text-text-primary shrink-0" />
             <span className="truncate">Share</span>
           </button>
 
           <button
             type="button"
             onClick={handleNotInterested}
-            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs text-text-primary hover:text-white hover:bg-white/10 transition-colors group"
+            className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-control text-xs lg-menu-item group"
           >
-            <Ban className="w-4 h-4 text-white/80 group-hover:text-white shrink-0" />
+            <Ban className="w-4 h-4 text-text-secondary group-hover:text-text-primary shrink-0" />
             <span className="truncate">Not Interested</span>
           </button>
 
@@ -515,11 +515,11 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
       {/* Delete Confirmation Dialog */}
       {showDeleteConfirm && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 lg-modal-scrim animate-in fade-in duration-150"
           onClick={() => setShowDeleteConfirm(false)}
         >
           <div
-            className="w-full max-w-sm bg-[#18181b] border border-hairline rounded-card p-5 space-y-3 shadow-2xl animate-in zoom-in-95 duration-150 text-left select-none"
+            className="w-full max-w-sm lg-modal rounded-card p-5 space-y-3 animate-in zoom-in-95 duration-150 text-left select-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2 text-semantic-error">
@@ -567,7 +567,7 @@ export const SongContextMenu: React.FC<SongContextMenuProps> = ({
 
       {/* Ephemeral Feedback Toast */}
       {toastMessage && (
-        <div className="fixed bottom-24 right-6 z-50 px-3.5 py-2 rounded-control bg-surface border border-accent/40 shadow-xl text-xs font-medium text-text-primary flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
+        <div className="fixed bottom-24 right-6 z-50 px-3.5 py-2 rounded-control lg-modal border border-accent/40 text-xs font-medium text-text-primary flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
           <Check className="w-4 h-4 text-accent shrink-0" />
           <span>{toastMessage}</span>
         </div>

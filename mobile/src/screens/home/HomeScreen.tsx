@@ -18,7 +18,10 @@ import { usePlayerStore } from '../../store/usePlayerStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { Track, DailyMixItem } from '../../api/types';
 import { TrackCard } from '../../components/cards/TrackCard';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassCardStyle, getGlassPanelStyle, getGlassChromeStyle, getGlassShadow } from '../../theme/glass';
+import { useThemedStyles } from '../../theme/useThemedStyles';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { useBottomBarOffset } from '../../utils/responsive';
@@ -30,6 +33,7 @@ const DailyMixBlock: React.FC<{
   mixes: DailyMixItem[];
   onPlayMix: (mix: DailyMixItem) => void;
 }> = ({ mixes, onPlayMix }) => {
+  const styles = useThemedStyles(createStyles);
   if (!mixes || mixes.length === 0) return null;
 
   return (
@@ -78,6 +82,7 @@ const SectionBlock: React.FC<{
   horizontal?: boolean;
 }> = ({ title, subtitle, tracks, onPlay, horizontal = true }) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const styles = useThemedStyles(createStyles);
   if (!tracks || tracks.length === 0) return null;
 
   return (
@@ -127,6 +132,8 @@ const SectionBlock: React.FC<{
 
 export const HomeScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {
     feed,
     baseSections,
@@ -339,7 +346,7 @@ export const HomeScreen: React.FC = () => {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={Colors.accent}
+            tintColor={colors.accent}
           />
         }
       >
@@ -391,10 +398,10 @@ export const HomeScreen: React.FC = () => {
                 );
               })}
               <TouchableOpacity
-                style={[styles.langPill, { borderColor: Colors.accent }]}
+                style={[styles.langPill, { borderColor: colors.accent }]}
                 onPress={() => navigation.navigate('LanguageSelection')}
               >
-                <Text style={[styles.langPillText, { color: Colors.accent }]}>+ Edit</Text>
+                <Text style={[styles.langPillText, { color: colors.accent }]}>+ Edit</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -456,7 +463,7 @@ export const HomeScreen: React.FC = () => {
 
         {(isLoadingFeed || isLoadingBase) && !hasAnyContent ? (
           <View style={styles.stateCard}>
-            <ActivityIndicator size="small" color={Colors.accent} />
+            <ActivityIndicator size="small" color={colors.accent} />
             <Text style={styles.stateTitle}>
               {isAuthenticated ? 'Loading music catalogue & feed...' : 'Loading public song catalogue...'}
             </Text>
@@ -745,19 +752,22 @@ export const HomeScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
     flex: 1,
-    backgroundColor: Colors.background
+    backgroundColor: colors.background
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
     paddingBottom: Spacing.xs,
-    gap: Spacing.sm
+    gap: Spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.glassChrome
   },
   headerTitleContainer: {
     flex: 1
@@ -765,40 +775,42 @@ const styles = StyleSheet.create({
   title: {
     ...Typography.h2,
     fontSize: 22,
-    fontWeight: '700',
-    color: Colors.textPrimary
+    fontWeight: '700' as const,
+    color: colors.textPrimary
   },
   headerSubtitle: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 1
   },
   headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: Spacing.xs
   },
   playAllButton: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     borderRadius: Radius.control,
     paddingHorizontal: Spacing.md,
-    paddingVertical: 6
+    paddingVertical: 6,
+    ...getGlassShadow(colors, false)
   },
   playAllText: {
     ...Typography.caption,
-    color: '#000000',
-    fontWeight: '600'
+    color: colors.accentContrast,
+    fontWeight: '600' as const
   },
   signInHeaderBtn: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     borderRadius: Radius.control,
     paddingHorizontal: Spacing.md,
-    paddingVertical: 6
+    paddingVertical: 6,
+    ...getGlassShadow(colors, false)
   },
   signInHeaderBtnText: {
     ...Typography.caption,
-    color: '#000000',
-    fontWeight: '700'
+    color: colors.accentContrast,
+    fontWeight: '700' as const
   },
   listContent: {
     paddingHorizontal: Spacing.lg,
@@ -807,13 +819,11 @@ const styles = StyleSheet.create({
   },
   emptyListContent: {
     flexGrow: 1,
-    justifyContent: 'center'
+    justifyContent: 'center' as const
   },
   guestBanner: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
+    ...getGlassPanelStyle(colors),
+    borderRadius: Radius.panel,
     padding: Spacing.md,
     marginBottom: Spacing.md
   },
@@ -823,81 +833,78 @@ const styles = StyleSheet.create({
   guestBannerTitle: {
     ...Typography.h3,
     fontSize: 16,
-    fontWeight: '700',
-    color: Colors.textPrimary,
+    fontWeight: '700' as const,
+    color: colors.textPrimary,
     marginBottom: 2
   },
   guestBannerSubtitle: {
     ...Typography.caption,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 18
   },
   guestBannerActions: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: Spacing.sm
   },
   guestBannerPrimaryBtn: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
-    borderRadius: Radius.control
+    borderRadius: Radius.control,
+    ...getGlassShadow(colors, false)
   },
   guestBannerPrimaryBtnText: {
     ...Typography.caption,
-    color: '#000000',
-    fontWeight: '700'
+    color: colors.accentContrast,
+    fontWeight: '700' as const
   },
   guestBannerSecondaryBtn: {
-    backgroundColor: Colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassCardStyle(colors),
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
     borderRadius: Radius.control
   },
   guestBannerSecondaryBtnText: {
     ...Typography.caption,
-    color: Colors.textPrimary,
-    fontWeight: '600'
+    color: colors.textPrimary,
+    fontWeight: '600' as const
   },
   languageBarContainer: {
     marginBottom: Spacing.lg
   },
   languageBarLabel: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginBottom: Spacing.xs,
-    fontWeight: '600'
+    fontWeight: '600' as const
   },
   languageBarScroll: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: Spacing.xs
   },
   langPill: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassCardStyle(colors),
     borderRadius: Radius.tag,
     paddingHorizontal: Spacing.md,
     paddingVertical: 4
   },
   activeLangPill: {
-    backgroundColor: Colors.accent,
-    borderColor: Colors.accent
+    backgroundColor: colors.accent,
+    borderColor: colors.accent
   },
   langPillText: {
     ...Typography.caption,
-    color: Colors.textSecondary,
-    fontWeight: '500'
+    color: colors.textSecondary,
+    fontWeight: '500' as const
   },
   activeLangPillText: {
-    color: '#000000',
-    fontWeight: '700'
+    color: colors.accentContrast,
+    fontWeight: '700' as const
   },
   sectionHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     marginBottom: Spacing.sm
   },
   sectionsWrapper: {
@@ -913,7 +920,7 @@ const styles = StyleSheet.create({
   sectionSubtitle: {
     ...Typography.caption,
     fontSize: 11,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 1
   },
   horizontalScrollContent: {
@@ -926,55 +933,49 @@ const styles = StyleSheet.create({
   sectionTitle: {
     ...Typography.bodyMedium,
     fontSize: 16,
-    fontWeight: '700',
-    color: Colors.textPrimary
+    fontWeight: '700' as const,
+    color: colors.textPrimary
   },
   countText: {
     ...Typography.monoSmall,
     fontSize: 10,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   stateCard: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
+    ...getGlassPanelStyle(colors),
+    borderRadius: Radius.panel,
     padding: Spacing.xl,
-    alignItems: 'center',
+    alignItems: 'center' as const,
     gap: Spacing.sm
   },
   stateTitle: {
     ...Typography.h3,
-    color: Colors.textPrimary,
-    textAlign: 'center'
+    color: colors.textPrimary,
+    textAlign: 'center' as const
   },
   stateSubtitle: {
     ...Typography.caption,
-    color: Colors.textTertiary,
-    textAlign: 'center'
+    color: colors.textTertiary,
+    textAlign: 'center' as const
   },
   emptyActionButton: {
     marginTop: Spacing.xs,
-    backgroundColor: Colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassCardStyle(colors),
     borderRadius: Radius.control,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm
   },
   emptyActionText: {
     ...Typography.caption,
-    color: Colors.textPrimary,
-    fontWeight: '500'
+    color: colors.textPrimary,
+    fontWeight: '500' as const
   },
   dailyMixCard: {
     width: 140,
     marginRight: Spacing.sm,
-    backgroundColor: Colors.surface,
+    ...getGlassCardStyle(colors),
     borderRadius: Radius.card,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: Colors.hairline
+    overflow: 'hidden' as const,
   },
   dailyMixCover: {
     width: 140,
@@ -986,32 +987,30 @@ const styles = StyleSheet.create({
   },
   dailyMixTitle: {
     ...Typography.bodySmall,
-    fontWeight: '700',
-    color: Colors.textPrimary
+    fontWeight: '700' as const,
+    color: colors.textPrimary
   },
   dailyMixSubtitle: {
     ...Typography.caption,
     fontSize: 10,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     lineHeight: 13
   },
   dailyMixCount: {
     ...Typography.monoSmall,
     fontSize: 9,
-    color: Colors.accent,
+    color: colors.accent,
     marginTop: 2
   },
   featuredHeroContainer: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
+    ...getGlassPanelStyle(colors),
+    borderRadius: Radius.panel,
     padding: Spacing.md,
     marginBottom: Spacing.lg
   },
   featuredTagRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 6,
     marginBottom: Spacing.sm
   },
@@ -1019,28 +1018,28 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: Colors.accent
+    backgroundColor: colors.accent
   },
   featuredTagText: {
     fontSize: 10,
-    fontWeight: '600',
-    color: Colors.accent,
+    fontWeight: '600' as const,
+    color: colors.accent,
     letterSpacing: 0.5
   },
   featuredLangText: {
     fontSize: 10,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   featuredBodyRow: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: Spacing.md,
-    alignItems: 'center'
+    alignItems: 'center' as const
   },
   featuredArtwork: {
     width: 84,
     height: 84,
     borderRadius: Radius.control,
-    backgroundColor: Colors.surfaceRaised
+    backgroundColor: colors.surfaceRaised
   },
   featuredInfo: {
     flex: 1,
@@ -1048,42 +1047,42 @@ const styles = StyleSheet.create({
   },
   featuredTitle: {
     fontSize: 14,
-    fontWeight: '700',
-    color: Colors.textPrimary
+    fontWeight: '700' as const,
+    color: colors.textPrimary
   },
   featuredArtist: {
     fontSize: 12,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   featuredReason: {
     fontSize: 10,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     lineHeight: 13
   },
   featuredPlayBtn: {
     marginTop: 4,
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     borderRadius: Radius.control,
     paddingVertical: 5,
     paddingHorizontal: 12,
-    alignSelf: 'flex-start'
+    alignSelf: 'flex-start' as const,
+    ...getGlassShadow(colors, false)
   },
   featuredPlayBtnText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#000000'
+    fontWeight: '700' as const,
+    color: colors.accentContrast
   },
   errorNoticeContainer: {
     marginHorizontal: Spacing.lg,
     marginBottom: Spacing.md,
     padding: Spacing.md,
     borderRadius: Radius.card,
-    backgroundColor: Colors.surfaceRaised,
+    ...getGlassCardStyle(colors),
     borderColor: 'rgba(245, 158, 11, 0.35)',
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     gap: Spacing.sm
   },
   errorNoticeCol: {
@@ -1091,57 +1090,57 @@ const styles = StyleSheet.create({
   },
   errorNoticeTitle: {
     fontSize: 12,
-    fontWeight: '600',
-    color: Colors.accent
+    fontWeight: '600' as const,
+    color: colors.accent
   },
   errorNoticeSubtitle: {
     fontSize: 11,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2
   },
   errorNoticeRetryBtn: {
-    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    backgroundColor: colors.accentMuted,
     paddingVertical: 5,
     paddingHorizontal: 12,
     borderRadius: Radius.control
   },
   errorNoticeRetryText: {
     fontSize: 11,
-    fontWeight: '600',
-    color: Colors.accent
+    fontWeight: '600' as const,
+    color: colors.accent
   },
   languagePromptContainer: {
     marginHorizontal: Spacing.lg,
     marginBottom: Spacing.md,
     padding: Spacing.md,
     borderRadius: Radius.card,
-    backgroundColor: Colors.surfaceRaised,
-    borderColor: Colors.accent,
-    borderWidth: 1,
+    ...getGlassPanelStyle(colors),
+    borderColor: colors.accent,
     gap: Spacing.xs
   },
   languagePromptTitle: {
     fontSize: 13,
-    fontWeight: '700',
-    color: Colors.textPrimary
+    fontWeight: '700' as const,
+    color: colors.textPrimary
   },
   languagePromptSubtitle: {
     fontSize: 11,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 15
   },
   languagePromptButton: {
-    alignSelf: 'flex-start',
+    alignSelf: 'flex-start' as const,
     marginTop: Spacing.xs,
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     paddingVertical: 6,
     paddingHorizontal: 14,
-    borderRadius: Radius.control
+    borderRadius: Radius.control,
+    ...getGlassShadow(colors, false)
   },
   languagePromptButtonText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#000000'
+    fontWeight: '700' as const,
+    color: colors.accentContrast
   },
   footerSpacing: {
     height: 110

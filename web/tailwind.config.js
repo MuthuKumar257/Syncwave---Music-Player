@@ -11,46 +11,45 @@ export default {
         'xs': '360px',
       },
       colors: {
-        // Unslop Graphite Ramp (Craft & Restraint)
-        background: '#141415',
+        // Dynamic CSS-Variable Theme Tokens (Light & Dark Modes)
+        background: 'rgb(var(--sw-bg-rgb) / <alpha-value>)',
         surface: {
-          deepest: '#0f0f10',
-          DEFAULT: '#19191b',
-          elevated: '#232325',
-          hover: '#29292c',
-          border: 'rgba(237, 237, 237, 0.08)'
+          deepest: 'rgb(var(--sw-surface-deepest-rgb) / <alpha-value>)',
+          DEFAULT: 'rgb(var(--sw-surface-rgb) / <alpha-value>)',
+          elevated: 'rgb(var(--sw-surface-elevated-rgb) / <alpha-value>)',
+          hover: 'rgb(var(--sw-surface-hover-rgb) / <alpha-value>)',
+          border: 'var(--sw-glass-border)'
         },
-        hairline: 'rgba(237, 237, 237, 0.08)',
-        hairlineLight: 'rgba(237, 237, 237, 0.12)',
-        // World Accent: Studio Hardware Amber / Warm Copper
+        hairline: 'var(--sw-glass-border)',
+        hairlineLight: 'var(--sw-glass-border-strong)',
         accent: {
-          DEFAULT: '#F59E0B',
-          hover: '#D97706',
-          muted: 'rgba(245, 158, 11, 0.15)',
-          text: '#FBBF24'
+          DEFAULT: 'rgb(var(--sw-accent-rgb) / <alpha-value>)',
+          hover: 'rgb(var(--sw-accent-hover-rgb) / <alpha-value>)',
+          muted: 'rgba(var(--sw-accent-rgb) / 0.14)',
+          text: 'rgb(var(--sw-accent-text-rgb) / <alpha-value>)',
+          contrast: 'rgb(var(--sw-accent-contrast-rgb) / <alpha-value>)'
         },
-        // Backward-compatibility aliases mapped to neutral craft & accent
         primary: {
-          DEFAULT: '#ededed',
-          hover: '#ffffff',
-          light: '#ededed',
-          dark: '#0f0f10'
+          DEFAULT: 'rgb(var(--sw-primary-rgb) / <alpha-value>)',
+          hover: 'rgb(var(--sw-primary-hover-rgb) / <alpha-value>)',
+          light: 'rgb(var(--sw-primary-rgb) / <alpha-value>)',
+          dark: 'rgb(var(--sw-primary-contrast-rgb) / <alpha-value>)'
         },
         secondary: {
-          DEFAULT: '#F59E0B',
-          hover: '#D97706',
-          light: '#FBBF24'
+          DEFAULT: 'rgb(var(--sw-accent-rgb) / <alpha-value>)',
+          hover: 'rgb(var(--sw-accent-hover-rgb) / <alpha-value>)',
+          light: 'rgb(var(--sw-accent-text-rgb) / <alpha-value>)'
         },
         text: {
-          DEFAULT: '#ededed',
-          primary: '#ededed',
-          secondary: '#a1a1a6',
-          muted: '#85858b'
+          DEFAULT: 'rgb(var(--sw-text-primary-rgb) / <alpha-value>)',
+          primary: 'rgb(var(--sw-text-primary-rgb) / <alpha-value>)',
+          secondary: 'rgb(var(--sw-text-secondary-rgb) / <alpha-value>)',
+          muted: 'rgb(var(--sw-text-muted-rgb) / <alpha-value>)'
         },
         semantic: {
-          success: '#4cc38a',
-          error: '#e5484d',
-          warning: '#f59e0b'
+          success: 'rgb(var(--sw-success-rgb) / <alpha-value>)',
+          error: 'rgb(var(--sw-error-rgb) / <alpha-value>)',
+          warning: 'rgb(var(--sw-warning-rgb) / <alpha-value>)'
         }
       },
       fontFamily: {
@@ -58,13 +57,13 @@ export default {
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
       },
       borderRadius: {
-        'control': '8px',
-        'card': '14px',
-        'panel': '16px'
+        'control': '10px',
+        'card': '16px',
+        'panel': '20px'
       },
       boxShadow: {
-        'subtle': '0 1px 2px rgba(0, 0, 0, 0.24)',
-        'highlight': 'inset 0 1px 0 rgba(255, 255, 255, 0.06)'
+        'subtle': 'var(--sw-shadow-card)',
+        'highlight': 'var(--sw-glass-inner-glow)'
       }
     },
   },

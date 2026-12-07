@@ -18,7 +18,10 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/types';
 import { useAuthStore } from '../../store/useAuthStore';
 import { apiClient } from '../../api/client';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassInputStyle, getGlassPanelStyle, getGlassShadow } from '../../theme/glass';
+import { useThemedStyles } from '../../theme/useThemedStyles';
 import { Radius, Spacing } from '../../theme/spacing';
 
 interface OtpChallenge {
@@ -30,6 +33,8 @@ interface OtpChallenge {
 
 export const SignUpScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { providers, fetchProviders, registerAccount, verifyOtp, resendOtp } = useAuthStore();
 
   const [displayName, setDisplayName] = useState('');
@@ -85,7 +90,7 @@ export const SignUpScreen: React.FC = () => {
       return;
     }
 
-    const baseUrl = apiClient.defaults.baseURL || 'http://10.0.2.2:3001';
+    const baseUrl = apiClient.defaults.baseURL || 'https://syncwave-music-player.onrender.com';
     try {
       const res = await fetch(`${baseUrl}/api/auth/google/start`);
       const json = (await res.json()) as { success?: boolean; authUrl?: string; message?: string };
@@ -224,7 +229,7 @@ export const SignUpScreen: React.FC = () => {
                   value={otpCode}
                   onChangeText={(text) => setOtpCode(text.replace(/\D/g, '').slice(0, 6))}
                   placeholder="000000"
-                  placeholderTextColor={Colors.textTertiary}
+                  placeholderTextColor={colors.textTertiary}
                   keyboardType="number-pad"
                   maxLength={6}
                   style={styles.otpInput}
@@ -237,7 +242,7 @@ export const SignUpScreen: React.FC = () => {
                   disabled={submitting || otpCode.length !== 6}
                 >
                   {submitting ? (
-                    <ActivityIndicator color="#000" size="small" />
+                    <ActivityIndicator color={colors.accentContrast} size="small" />
                   ) : (
                     <Text style={styles.primaryButtonText}>Verify & Finish Sign Up</Text>
                   )}
@@ -251,7 +256,7 @@ export const SignUpScreen: React.FC = () => {
                     <Text
                       style={[
                         styles.linkAccent,
-                        (resending || resendCooldown > 0) && { color: Colors.textTertiary },
+                        (resending || resendCooldown > 0) && { color: colors.textTertiary },
                       ]}
                     >
                       {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
@@ -289,7 +294,7 @@ export const SignUpScreen: React.FC = () => {
                     value={displayName}
                     onChangeText={setDisplayName}
                     placeholder="Your name"
-                    placeholderTextColor={Colors.textTertiary}
+                    placeholderTextColor={colors.textTertiary}
                     style={styles.input}
                   />
                 </View>
@@ -300,7 +305,7 @@ export const SignUpScreen: React.FC = () => {
                     value={email}
                     onChangeText={setEmail}
                     placeholder="you@example.com"
-                    placeholderTextColor={Colors.textTertiary}
+                    placeholderTextColor={colors.textTertiary}
                     keyboardType="email-address"
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -319,7 +324,7 @@ export const SignUpScreen: React.FC = () => {
                     value={password}
                     onChangeText={setPassword}
                     placeholder="Create a strong password"
-                    placeholderTextColor={Colors.textTertiary}
+                    placeholderTextColor={colors.textTertiary}
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
                     style={styles.input}
@@ -335,11 +340,11 @@ export const SignUpScreen: React.FC = () => {
                               backgroundColor:
                                 strengthScore >= step
                                   ? strengthScore <= 2
-                                    ? Colors.error
+                                    ? colors.error
                                     : strengthScore === 3
-                                      ? Colors.accent
-                                      : Colors.success
-                                  : Colors.surfaceHover,
+                                      ? colors.accent
+                                      : colors.success
+                                  : colors.surfaceHover,
                             },
                           ]}
                         />
@@ -354,7 +359,7 @@ export const SignUpScreen: React.FC = () => {
                     value={confirmPassword}
                     onChangeText={setConfirmPassword}
                     placeholder="Re-enter password"
-                    placeholderTextColor={Colors.textTertiary}
+                    placeholderTextColor={colors.textTertiary}
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
                     style={styles.input}
@@ -374,8 +379,8 @@ export const SignUpScreen: React.FC = () => {
                     value={verifyWithOtp}
                     disabled={!providers?.otp?.enabled}
                     onValueChange={setVerifyWithOtp}
-                    trackColor={{ false: Colors.surfaceHover, true: Colors.accentMuted }}
-                    thumbColor={verifyWithOtp ? Colors.accent : Colors.textTertiary}
+                    trackColor={{ false: colors.surfaceHover, true: colors.accentMuted }}
+                    thumbColor={verifyWithOtp ? colors.accent : colors.textTertiary}
                   />
                 </View>
 
@@ -385,7 +390,7 @@ export const SignUpScreen: React.FC = () => {
                   disabled={submitting}
                 >
                   {submitting ? (
-                    <ActivityIndicator color="#000" size="small" />
+                    <ActivityIndicator color={colors.accentContrast} size="small" />
                   ) : (
                     <Text style={styles.primaryButtonText}>Create Account</Text>
                   )}
@@ -406,94 +411,88 @@ export const SignUpScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+const createStyles = (colors: ThemeColors) => ({
+  container: { flex: 1, backgroundColor: colors.background },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.glassChrome,
   },
   backBtn: { paddingVertical: 6, paddingRight: 12 },
-  backText: { color: Colors.textSecondary, fontSize: 14, fontWeight: '500' },
-  headerTitle: { color: Colors.textPrimary, fontSize: 16, fontWeight: '600' },
+  backText: { color: colors.textSecondary, fontSize: 14, fontWeight: '500' as const },
+  headerTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '600' as const },
   content: { padding: Spacing.md, paddingTop: Spacing.lg, paddingBottom: 40 },
   card: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassPanelStyle(colors),
+    borderRadius: Radius.panel,
     padding: Spacing.md,
   },
   sectionGap: { gap: Spacing.md },
-  title: { color: Colors.textPrimary, fontSize: 20, fontWeight: '600' },
-  subtitle: { color: Colors.textSecondary, fontSize: 13, lineHeight: 19 },
+  title: { color: colors.textPrimary, fontSize: 20, fontWeight: '600' as const },
+  subtitle: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
   googleButton: {
     height: 46,
     borderRadius: Radius.control,
-    backgroundColor: Colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: Colors.hairlineLight,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    ...getGlassInputStyle(colors),
+    borderColor: colors.hairlineLight,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 10,
   },
-  googleBadge: { color: Colors.accent, fontSize: 15, fontWeight: '700' },
-  googleButtonText: { color: Colors.textPrimary, fontSize: 14, fontWeight: '600' },
-  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 2 },
-  dividerLine: { flex: 1, height: 1, backgroundColor: Colors.hairline },
-  dividerText: { color: Colors.textTertiary, fontSize: 10, fontWeight: '600', letterSpacing: 1 },
+  googleBadge: { color: colors.accent, fontSize: 15, fontWeight: '700' as const },
+  googleButtonText: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' as const },
+  dividerRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 10, marginVertical: 2 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: colors.hairline },
+  dividerText: { color: colors.textTertiary, fontSize: 10, fontWeight: '600' as const, letterSpacing: 1 },
   fieldGroup: { gap: 6 },
-  label: { color: Colors.textSecondary, fontSize: 12, fontWeight: '500' },
+  label: { color: colors.textSecondary, fontSize: 12, fontWeight: '500' as const },
   input: {
     height: 44,
     borderRadius: Radius.control,
-    backgroundColor: Colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    ...getGlassInputStyle(colors),
     paddingHorizontal: 12,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: 14,
   },
-  strengthRow: { flexDirection: 'row', gap: 6, marginTop: 4 },
+  strengthRow: { flexDirection: 'row' as const, gap: 6, marginTop: 4 },
   strengthBar: { flex: 1, height: 4, borderRadius: Radius.tag },
   otpInput: {
     height: 52,
     borderRadius: Radius.control,
-    backgroundColor: Colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: Colors.accent,
-    color: Colors.textPrimary,
+    ...getGlassInputStyle(colors),
+    borderColor: colors.accent,
+    color: colors.textPrimary,
     fontSize: 24,
-    fontWeight: '700',
-    textAlign: 'center',
+    fontWeight: '700' as const,
+    textAlign: 'center' as const,
     letterSpacing: 10,
   },
   otpSwitchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.surfaceRaised,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    ...getGlassInputStyle(colors),
     borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
     padding: 12,
   },
-  switchTitle: { color: Colors.textPrimary, fontSize: 13, fontWeight: '500' },
-  switchSubtitle: { color: Colors.textTertiary, fontSize: 11, marginTop: 2 },
+  switchTitle: { color: colors.textPrimary, fontSize: 13, fontWeight: '500' as const },
+  switchSubtitle: { color: colors.textTertiary, fontSize: 11, marginTop: 2 },
   primaryButton: {
     height: 46,
     borderRadius: Radius.control,
-    backgroundColor: Colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: colors.accent,
+    ...getGlassShadow(colors, false),
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
   disabledBtn: { opacity: 0.5 },
-  primaryButtonText: { color: '#000', fontSize: 14, fontWeight: '700' },
+  primaryButtonText: { color: colors.accentContrast, fontSize: 14, fontWeight: '700' as const },
   errorBox: {
     backgroundColor: 'rgba(239, 68, 68, 0.12)',
     borderRadius: Radius.control,
@@ -501,7 +500,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(239, 68, 68, 0.35)',
     padding: 10,
   },
-  errorText: { color: '#FCA5A5', fontSize: 12, lineHeight: 17 },
+  errorText: { color: colors.error, fontSize: 12, lineHeight: 17 },
   noticeBox: {
     backgroundColor: 'rgba(16, 185, 129, 0.12)',
     borderRadius: Radius.control,
@@ -509,15 +508,15 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(16, 185, 129, 0.35)',
     padding: 10,
   },
-  noticeText: { color: '#6EE7B7', fontSize: 12, lineHeight: 17 },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  linkMuted: { color: Colors.textSecondary, fontSize: 12, fontWeight: '500' },
-  linkAccent: { color: Colors.accent, fontSize: 12, fontWeight: '600' },
+  noticeText: { color: colors.success, fontSize: 12, lineHeight: 17 },
+  rowBetween: { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const },
+  linkMuted: { color: colors.textSecondary, fontSize: 12, fontWeight: '500' as const },
+  linkAccent: { color: colors.accent, fontSize: 12, fontWeight: '600' as const },
   footerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     marginTop: Spacing.lg,
   },
-  footerText: { color: Colors.textTertiary, fontSize: 13 },
+  footerText: { color: colors.textTertiary, fontSize: 13 },
 });

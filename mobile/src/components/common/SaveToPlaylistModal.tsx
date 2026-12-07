@@ -13,7 +13,10 @@ import {
 } from 'react-native';
 import { Track } from '../../api/types';
 import { useLibraryStore } from '../../store/useLibraryStore';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { useThemedStyles } from '../../theme/useThemedStyles';
+import { getGlassModalStyle } from '../../theme/glass';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 
@@ -28,6 +31,8 @@ export const SaveToPlaylistModal: React.FC<SaveToPlaylistModalProps> = ({
   track,
   onClose
 }) => {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { playlists, createPlaylist, addTrackToPlaylist, removeTrackFromPlaylist, isInPlaylist } =
     useLibraryStore();
 
@@ -89,7 +94,7 @@ export const SaveToPlaylistModal: React.FC<SaveToPlaylistModalProps> = ({
               <TextInput
                 style={styles.input}
                 placeholder="Playlist name..."
-                placeholderTextColor={Colors.textTertiary}
+                placeholderTextColor={colors.textTertiary}
                 value={newPlaylistName}
                 onChangeText={setNewPlaylistName}
                 autoFocus
@@ -165,10 +170,10 @@ export const SaveToPlaylistModal: React.FC<SaveToPlaylistModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.xl
@@ -182,19 +187,11 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject
   },
   modalCard: {
+    ...getGlassModalStyle(colors),
     width: '100%',
     maxWidth: 380,
     maxHeight: '84%',
-    backgroundColor: '#18181b',
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    borderColor: '#27272a',
-    padding: Spacing.lg,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 16,
-    elevation: 20
+    padding: Spacing.lg
   },
   header: {
     flexDirection: 'row',
@@ -202,7 +199,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: '#27272a'
+    borderBottomColor: colors.hairline
   },
   headerTitles: {
     flex: 1,
@@ -211,16 +208,16 @@ const styles = StyleSheet.create({
   title: {
     ...Typography.bodyMedium,
     fontWeight: '700',
-    color: '#ffffff'
+    color: colors.textPrimary
   },
   trackSubtitle: {
     ...Typography.caption,
-    color: '#a1a1aa',
+    color: colors.textSecondary,
     marginTop: 2
   },
   closeBtn: {
     fontSize: 16,
-    color: '#a1a1aa',
+    color: colors.textSecondary,
     padding: 4
   },
   addPlaylistBtn: {
@@ -228,33 +225,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: '#27272a'
+    borderBottomColor: colors.hairline
   },
   addPlaylistIcon: {
     fontSize: 16,
-    color: Colors.accent,
+    color: colors.accent,
     marginRight: Spacing.sm,
     fontWeight: '700'
   },
   addPlaylistText: {
     ...Typography.body2,
     fontWeight: '600',
-    color: Colors.accent
+    color: colors.accent
   },
   createBox: {
     paddingVertical: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: '#27272a'
+    borderBottomColor: colors.hairline
   },
   input: {
-    backgroundColor: '#27272a',
+    backgroundColor: colors.surfaceElevated,
     borderRadius: Radius.control,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    color: '#ffffff',
+    color: colors.textPrimary,
     fontSize: 14,
     borderWidth: 1,
-    borderColor: '#3f3f46'
+    borderColor: colors.hairlineLight
   },
   createActions: {
     flexDirection: 'row',
@@ -269,10 +266,10 @@ const styles = StyleSheet.create({
   },
   cancelCreateText: {
     ...Typography.caption,
-    color: '#a1a1aa'
+    color: colors.textSecondary
   },
   confirmCreateBtn: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     paddingHorizontal: Spacing.md,
     paddingVertical: 6,
     borderRadius: Radius.control
@@ -280,7 +277,7 @@ const styles = StyleSheet.create({
   confirmCreateText: {
     ...Typography.caption,
     fontWeight: '700',
-    color: '#000000'
+    color: colors.accentContrast
   },
   listContainer: {
     maxHeight: 240,
@@ -295,20 +292,20 @@ const styles = StyleSheet.create({
     marginVertical: 2
   },
   playlistRowSelected: {
-    backgroundColor: '#27272a'
+    backgroundColor: colors.surfaceHover
   },
   playlistIconBox: {
     width: 32,
     height: 32,
     borderRadius: Radius.control,
-    backgroundColor: '#27272a',
+    backgroundColor: colors.surfaceElevated,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: Spacing.sm
   },
   playlistFolderIcon: {
     fontSize: 14,
-    color: '#a1a1aa'
+    color: colors.textSecondary
   },
   playlistInfo: {
     flex: 1
@@ -316,39 +313,41 @@ const styles = StyleSheet.create({
   playlistName: {
     ...Typography.body2,
     fontWeight: '500',
-    color: '#ffffff'
+    color: colors.textPrimary
   },
   playlistTracksCount: {
     ...Typography.caption,
     fontSize: 11,
-    color: '#a1a1aa'
+    color: colors.textTertiary
   },
   checkbox: {
     width: 20,
     height: 20,
     borderRadius: 4,
     borderWidth: 1.5,
-    borderColor: '#52525b',
+    borderColor: colors.hairlineLight,
     alignItems: 'center',
     justifyContent: 'center'
   },
   checkboxActive: {
-    backgroundColor: Colors.accent,
-    borderColor: Colors.accent
+    backgroundColor: colors.accent,
+    borderColor: colors.accent
   },
   checkmark: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#000000'
+    color: colors.accentContrast
   },
   emptyText: {
     ...Typography.caption,
-    color: '#71717a',
+    color: colors.textTertiary,
     textAlign: 'center',
     paddingVertical: Spacing.lg
   },
   doneBtn: {
-    backgroundColor: '#27272a',
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: Radius.control,
     paddingVertical: Spacing.md,
     alignItems: 'center',
@@ -357,6 +356,6 @@ const styles = StyleSheet.create({
   doneBtnText: {
     ...Typography.bodyMedium,
     fontWeight: '600',
-    color: '#ffffff'
+    color: colors.textPrimary
   }
-});
+} as const);

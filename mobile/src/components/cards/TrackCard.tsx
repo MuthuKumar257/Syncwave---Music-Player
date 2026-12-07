@@ -5,7 +5,9 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../navigation/types';
 import { Track } from '../../api/types';
-import { Colors } from '../../theme/colors';
+import { useThemedStyles } from '../../theme/useThemedStyles';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassCardStyle, getGlassShadow } from '../../theme/glass';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { Responsive } from '../../utils/responsive';
@@ -35,6 +37,7 @@ export const TrackCard: React.FC<TrackCardProps> = ({
   onPlayPress,
   onTrackDeleted
 }) => {
+  const styles = useThemedStyles(createStyles);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { currentTrack, isPlaying, playTrack } = usePlayerStore();
   const { isFavorite, toggleFavorite } = useLibraryStore();
@@ -233,24 +236,21 @@ export const TrackCard: React.FC<TrackCardProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   cardContainer: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
+    ...getGlassCardStyle(colors),
     padding: 7,
     marginRight: 10
   },
   activeBorder: {
-    borderColor: Colors.accent
+    borderColor: colors.accent
   },
   imageContainer: {
     width: '100%',
     aspectRatio: 1,
     borderRadius: Radius.control,
     overflow: 'hidden',
-    backgroundColor: Colors.surfaceRaised
+    backgroundColor: colors.surfaceRaised
   },
   artwork: {
     width: '100%',
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 4,
     right: 4,
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     borderRadius: Radius.tag,
     paddingHorizontal: 4,
     paddingVertical: 1
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
   playingBadgeText: {
     fontSize: 7,
     fontWeight: '700',
-    color: '#000000'
+    color: colors.accentContrast
   },
   cardPlayButton: {
     position: 'absolute',
@@ -277,26 +277,22 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.35,
-    shadowRadius: 2,
-    elevation: 3
+    ...getGlassShadow(colors, false)
   },
   cardPlayIcon: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#000000',
+    color: colors.accentContrast,
     marginLeft: 1
   },
   rowPlayButton: {
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 6
@@ -304,7 +300,7 @@ const styles = StyleSheet.create({
   rowPlayIcon: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#000000',
+    color: colors.accentContrast,
     marginLeft: 1
   },
   cardInfo: {
@@ -313,21 +309,21 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 12,
     fontWeight: '600',
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   cardArtist: {
     fontSize: 11,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 1
   },
   cardReason: {
     fontSize: 9,
-    color: Colors.accent,
+    color: colors.accent,
     marginTop: 1,
     fontFamily: 'monospace'
   },
   accentText: {
-    color: Colors.accent
+    color: colors.accent
   },
   tagRow: {
     flexDirection: 'row',
@@ -337,17 +333,14 @@ const styles = StyleSheet.create({
   },
   durationSmall: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
 
   // Row layout
   rowContainer: {
+    ...getGlassCardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
     padding: Spacing.sm,
     marginBottom: Spacing.sm
   },
@@ -355,7 +348,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: Radius.control,
-    backgroundColor: Colors.surfaceRaised
+    backgroundColor: colors.surfaceRaised
   },
   rowDetails: {
     flex: 1,
@@ -363,17 +356,17 @@ const styles = StyleSheet.create({
   },
   rowTitle: {
     ...Typography.bodyMedium,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   rowSubtitle: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   reasonText: {
     ...Typography.monoSmall,
     fontSize: 10,
-    color: Colors.accent,
+    color: colors.accent,
     marginTop: 2
   },
   rowRightArea: {
@@ -383,7 +376,7 @@ const styles = StyleSheet.create({
   },
   durationText: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginRight: 4
   },
   heartButton: {
@@ -397,10 +390,10 @@ const styles = StyleSheet.create({
     lineHeight: 20
   },
   heartActive: {
-    color: '#EF4444'
+    color: colors.error
   },
   heartInactive: {
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   tagActions: {
     flexDirection: 'row',
@@ -416,4 +409,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 16
   }
-});
+} as const);

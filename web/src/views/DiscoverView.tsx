@@ -276,7 +276,7 @@ export const DiscoverView: React.FC = () => {
               setShowSuggestions(true);
             }}
             onFocus={() => setShowSuggestions(true)}
-            className="w-full bg-surface border border-hairline rounded-control pl-9 sm:pl-10 pr-20 sm:pr-24 py-2.5 text-xs text-text-primary placeholder-text-muted focus:outline-none focus:border-hairlineLight transition-colors"
+            className="w-full lg-input rounded-control pl-9 sm:pl-10 pr-20 sm:pr-24 py-2.5 text-xs"
           />
 
           <div className="absolute right-1.5 flex items-center gap-1">
@@ -296,7 +296,7 @@ export const DiscoverView: React.FC = () => {
             <button
               type="submit"
               disabled={isLoading}
-              className="px-3 py-1.5 rounded-control bg-accent hover:brightness-110 text-black text-xs font-semibold shadow-subtle transition flex items-center gap-1.5 tap-press"
+              className="px-3 py-1.5 rounded-control lg-btn-accent text-xs font-semibold flex items-center gap-1.5 tap-press"
             >
               {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span>Search</span>}
             </button>
@@ -307,7 +307,7 @@ export const DiscoverView: React.FC = () => {
         {showSuggestions && (query.trim() || recentSearches.length > 0) && (
           <div
             ref={suggestionsBoxRef}
-            className="absolute top-full left-0 right-0 mt-1 bg-surface-elevated border border-hairline rounded-card shadow-subtle p-2 z-40 max-h-80 overflow-y-auto space-y-1"
+            className="absolute top-full left-0 right-0 mt-1 lg-menu rounded-card p-2 z-40 max-h-80 overflow-y-auto space-y-1"
           >
             {suggestions.length > 0 && (
               <div className="space-y-0.5">

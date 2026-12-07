@@ -7,6 +7,7 @@ import {
   SkipForward,
   Shuffle,
   Repeat,
+  Repeat1,
   Heart,
   Volume2,
   VolumeX,
@@ -31,9 +32,12 @@ export const NowPlayingModal: React.FC = () => {
   const {
     currentSong,
     isPlaying,
+    isBuffering,
+    playbackError,
     currentTime,
     duration,
     volume,
+    playbackSpeed,
     isMuted,
     isShuffle,
     repeatMode,
@@ -45,6 +49,7 @@ export const NowPlayingModal: React.FC = () => {
     playPrevious,
     seek,
     setVolume,
+    setPlaybackSpeed,
     toggleMute,
     toggleShuffle,
     toggleRepeat,
@@ -122,14 +127,14 @@ export const NowPlayingModal: React.FC = () => {
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   return (
-    <div className="fixed inset-0 z-50 bg-background flex flex-col p-4 sm:p-6 md:p-8 select-none animate-in fade-in duration-150 overflow-y-auto pt-[max(env(safe-area-inset-top,0px),16px)] pb-[max(env(safe-area-inset-bottom,0px),24px)]">
+    <div className="fixed inset-0 z-50 lg-player-screen flex flex-col p-4 sm:p-6 md:p-8 select-none animate-in fade-in duration-150 overflow-y-auto pt-[max(env(safe-area-inset-top,0px),16px)] pb-[max(env(safe-area-inset-bottom,0px),24px)]">
       {copiedToast && (
-        <div className="fixed top-8 left-1/2 -translate-x-1/2 z-50 bg-accent text-black px-4 py-2 rounded-full font-medium text-xs shadow-xl flex items-center gap-2 animate-bounce">
+        <div className="fixed top-8 left-1/2 -translate-x-1/2 z-50 lg-btn-accent px-4 py-2 rounded-full font-medium text-xs shadow-xl flex items-center gap-2 animate-bounce">
           <Check className="w-4 h-4" /> Share link copied to clipboard!
         </div>
       )}
 
-      <div className="min-h-full flex flex-col justify-between max-w-lg mx-auto w-full gap-4">
+      <div className="min-h-full flex flex-col justify-between max-w-lg mx-auto w-full gap-4 lg-player-card rounded-panel p-4 sm:p-6">
         {/* Top Bar */}
         <div className="flex items-center justify-between relative z-10">
           <button
@@ -208,9 +213,15 @@ export const NowPlayingModal: React.FC = () => {
               <p className="text-xs text-text-muted truncate mt-0.5">
                 {currentSong.artist} &bull; {currentSong.album}
               </p>
-              {localError && (
+              {(localError || playbackError) && (
                 <p className="text-[11px] text-amber-400 mt-1 leading-snug">
-                  {localError}
+                  {localError || playbackError}
+                </p>
+              )}
+              {isBuffering && (
+                <p className="text-[11px] text-accent mt-1 flex items-center gap-1">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span>Buffering native audio stream...</span>
                 </p>
               )}
             </div>
@@ -272,7 +283,7 @@ export const NowPlayingModal: React.FC = () => {
             onChange={(e) => seek(parseFloat(e.target.value))}
             className="w-full h-1 bg-surface-elevated appearance-none cursor-pointer rounded"
             style={{
-              background: `linear-gradient(to right, #ededed 0%, #ededed ${progressPercent}%, rgba(237, 237, 237, 0.1) ${progressPercent}%, rgba(237, 237, 237, 0.1) 100%)`
+              background: `linear-gradient(to right, var(--sw-slider-fill) 0%, var(--sw-slider-fill) ${progressPercent}%, var(--sw-slider-track) ${progressPercent}%, var(--sw-slider-track) 100%)`
             }}
           />
           <div className="flex justify-between text-[11px] font-mono tabular-nums text-text-muted">
@@ -301,7 +312,7 @@ export const NowPlayingModal: React.FC = () => {
 
           <button
             onClick={togglePlay}
-            className="w-12 h-12 rounded-control bg-primary text-primary-dark hover:bg-white flex items-center justify-center transition-colors active:scale-95 shadow-subtle"
+            className="w-12 h-12 rounded-full lg-btn-accent flex items-center justify-center tap-press"
           >
             {isPlaying ? (
               <Pause className="w-5 h-5 fill-current" />
@@ -320,11 +331,39 @@ export const NowPlayingModal: React.FC = () => {
           <button
             onClick={toggleRepeat}
             className={`p-2 rounded-control transition-colors ${
-              repeatMode !== 'OFF' ? 'text-text-primary' : 'text-text-muted hover:text-text-secondary'
+              repeatMode !== 'OFF' ? 'text-accent' : 'text-text-muted hover:text-text-secondary'
             }`}
+            title={`Repeat mode: ${repeatMode}`}
+            aria-label={`Repeat mode: ${repeatMode}`}
           >
-            <Repeat className="w-4 h-4" />
+            {repeatMode === 'ONE' ? (
+              <Repeat1 className="w-4 h-4" />
+            ) : (
+              <Repeat className="w-4 h-4" />
+            )}
           </button>
+        </div>
+
+        {/* Playback Speed Selector */}
+        <div className="flex items-center justify-center gap-1.5 pt-1">
+          {[0.75, 1, 1.25, 1.5, 2].map((speed) => {
+            const active = Math.abs((playbackSpeed || 1) - speed) < 0.01;
+            return (
+              <button
+                key={speed}
+                type="button"
+                onClick={() => setPlaybackSpeed(speed)}
+                className={`px-2 py-0.5 rounded-control text-[11px] font-mono border transition-colors ${
+                  active
+                    ? 'bg-accent text-accent-contrast border-accent font-semibold'
+                    : 'bg-surface border-hairline text-text-muted hover:text-text-primary'
+                }`}
+                aria-label={`Playback speed ${speed}x`}
+              >
+                {speed}x
+              </button>
+            );
+          })}
         </div>
 
         {/* Volume slider & Sleep Timer */}
@@ -410,8 +449,8 @@ export const NowPlayingModal: React.FC = () => {
                     <Play className="w-3.5 h-3.5 text-white fill-current ml-0.5" />
                   </div>
                 </div>
-                <div className="min-w-0 flex-1 pr-2">
-                  <p className="text-xs font-medium text-text-primary group-hover:text-white truncate">
+                  <div className="min-w-0 flex-1 pr-2">
+                  <p className="text-xs font-medium text-text-primary truncate">
                     {nextSong.title}
                   </p>
                   <p className="text-[11px] text-text-muted truncate">

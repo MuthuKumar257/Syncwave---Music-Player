@@ -13,11 +13,16 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { SongMenuButton } from '../../components/common/SongContextMenuModal';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { useThemedStyles } from '../../theme/useThemedStyles';
+import { getGlassCardStyle } from '../../theme/glass';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 
 export const QueueScreen: React.FC = () => {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const navigation = useNavigation();
   const {
     queue,
@@ -123,8 +128,8 @@ export const QueueScreen: React.FC = () => {
             <Text style={styles.sectionTitle}>UPCOMING TRACKS</Text>
             {isGeneratingQueue ? (
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <ActivityIndicator size="small" color={Colors.accent} style={{ marginRight: 6 }} />
-                <Text style={[styles.reorderHint, { color: Colors.accent }]}>Loading recommendations...</Text>
+                <ActivityIndicator size="small" color={colors.accent} style={{ marginRight: 6 }} />
+                <Text style={[styles.reorderHint, { color: colors.accent }]}>Loading recommendations...</Text>
               </View>
             ) : (
               <Text style={styles.reorderHint}>Tap to play • ▲ ▼ to reorder</Text>
@@ -261,10 +266,10 @@ export const QueueScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
     flex: 1,
-    backgroundColor: Colors.background
+    backgroundColor: colors.background
   },
   header: {
     flexDirection: 'row',
@@ -273,23 +278,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomColor: colors.hairline
   },
   backButton: {
     ...Typography.body2,
-    color: Colors.accent
+    color: colors.accent
   },
   headerCenter: {
     alignItems: 'center'
   },
   headerTitle: {
     ...Typography.title,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: 16
   },
   headerSubtitle: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 11,
     marginTop: 2
   },
@@ -302,7 +307,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(239, 68, 68, 0.3)'
   },
   clearHeaderButtonText: {
-    color: '#F87171',
+    color: colors.error,
     fontSize: 11,
     fontWeight: '600'
   },
@@ -318,7 +323,7 @@ const styles = StyleSheet.create({
   },
   nowPlayingBadge: {
     ...Typography.monoSmall,
-    color: Colors.accent,
+    color: colors.accent,
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 1,
@@ -327,15 +332,15 @@ const styles = StyleSheet.create({
   currentTrackCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.accentMuted,
+    backgroundColor: colors.accentMuted,
     borderRadius: Radius.card,
     padding: Spacing.sm,
     borderWidth: 1,
-    borderColor: Colors.accent
+    borderColor: colors.accent
   },
   currentTrackTitle: {
     ...Typography.bodySmall,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontWeight: '700'
   },
   upcomingHeaderRow: {
@@ -346,32 +351,29 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 1
   },
   reorderHint: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 10
   },
   queueItemRow: {
+    ...getGlassCardStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surfaceElevated,
-    borderRadius: Radius.card,
     padding: 8,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
     marginBottom: 6
   },
   queueItemRowCurrent: {
-    borderColor: Colors.accent,
-    backgroundColor: Colors.accentMuted
+    borderColor: colors.accent,
+    backgroundColor: colors.accentMuted
   },
   queueItemRowNext: {
-    borderColor: Colors.hairlineLight
+    borderColor: colors.hairlineLight
   },
   reorderButtonsCol: {
     flexDirection: 'column',
@@ -381,11 +383,11 @@ const styles = StyleSheet.create({
   },
   reorderArrow: {
     fontSize: 11,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     paddingVertical: 1
   },
   reorderArrowDisabled: {
-    color: Colors.hairlineLight,
+    color: colors.hairlineLight,
     opacity: 0.3
   },
   itemClickable: {
@@ -397,7 +399,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: Radius.small,
-    backgroundColor: Colors.surface
+    backgroundColor: colors.surface
   },
   itemDetails: {
     flex: 1,
@@ -411,16 +413,16 @@ const styles = StyleSheet.create({
   },
   itemTitle: {
     ...Typography.bodySmall,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '600',
     flexShrink: 1
   },
   itemTitleCurrent: {
-    color: Colors.accent
+    color: colors.accent
   },
   upNextBadge: {
-    backgroundColor: Colors.accentMuted,
-    borderColor: Colors.accent,
+    backgroundColor: colors.accentMuted,
+    borderColor: colors.accent,
     borderWidth: 1,
     borderRadius: 3,
     paddingHorizontal: 4,
@@ -428,12 +430,12 @@ const styles = StyleSheet.create({
   },
   upNextBadgeText: {
     fontSize: 8,
-    color: Colors.accent,
+    color: colors.accent,
     fontWeight: '700'
   },
   itemArtist: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 10,
     marginTop: 1
   },
@@ -444,60 +446,54 @@ const styles = StyleSheet.create({
   },
   itemDuration: {
     ...Typography.monoSmall,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 10
   },
   removeButton: {
     padding: 4
   },
   removeButtonText: {
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     fontSize: 12
   },
   emptyBox: {
+    ...getGlassCardStyle(colors),
     padding: Spacing.xl,
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surfaceElevated,
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    borderColor: Colors.hairline
+    justifyContent: 'center'
   },
   emptyText: {
     ...Typography.caption,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   cycleCompleteCard: {
+    ...getGlassCardStyle(colors),
     marginTop: Spacing.md,
     padding: Spacing.lg,
     alignItems: 'center',
-    backgroundColor: Colors.surfaceElevated,
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
     gap: 6
   },
   cycleCompleteTitle: {
     ...Typography.bodySmall,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontWeight: '700'
   },
   cycleCompleteSubtitle: {
     ...Typography.caption,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     textAlign: 'center'
   },
   freshCycleButton: {
     marginTop: 6,
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: Radius.control
   },
   freshCycleButtonText: {
     ...Typography.bodySmall,
-    color: '#FFFFFF',
+    color: colors.accentContrast,
     fontWeight: '700',
     fontSize: 12
   }
-});
+} as const);

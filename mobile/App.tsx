@@ -10,10 +10,15 @@ import { linking } from './src/navigation/linking';
 import { audioManager } from './src/audio/audioManager';
 import { useDownloadStore } from './src/store/useDownloadStore';
 import { usePlayerStore } from './src/store/usePlayerStore';
-import { Colors } from './src/theme/colors';
+import { useThemeStore, useTheme } from './src/store/useThemeStore';
 
 export default function App(): React.JSX.Element {
+  const { colors } = useTheme();
+
   useEffect(() => {
+    // Restore persisted Light/Dark theme (defaults to Light Mode for first-time users)
+    useThemeStore.getState().hydrateTheme().catch(() => {});
+
     // Setup Audio Manager for background lockscreen playback
     audioManager.setupPlayer().catch(() => {});
 
@@ -25,11 +30,11 @@ export default function App(): React.JSX.Element {
   }, []);
 
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ backgroundColor: colors.background }}>
       <QueryClientProvider client={queryClient}>
         <StatusBar
-          barStyle="light-content"
-          backgroundColor={Colors.background}
+          barStyle={colors.statusBarStyle}
+          backgroundColor={colors.background}
           translucent={false}
         />
         <NavigationContainer ref={navigationRef} linking={linking}>

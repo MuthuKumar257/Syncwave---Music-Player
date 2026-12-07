@@ -9,6 +9,7 @@ import { usePlayerStore } from '../store/usePlayerStore';
 import { queryClient } from '../api/queryClient';
 import { apiClient } from '../api/client';
 import { resetToGuestHome } from '../navigation/navigationService';
+import { THEME_STORAGE_KEY } from '../theme/tokens';
 
 export interface CleanupResult {
   success: boolean;
@@ -109,15 +110,16 @@ export async function clearAllUserData(options: {
     const allKeys = await AsyncStorage.getAllKeys();
     const userKeysToDelete = allKeys.filter(
       (k) =>
-        k.startsWith('@syncwave_') ||
-        k.startsWith('syncwave_') ||
-        k.includes('user') ||
-        k.includes('library') ||
-        k.includes('schedule') ||
-        k.includes('download') ||
-        k.includes('session') ||
-        k.includes('search') ||
-        k.includes('token')
+        k !== THEME_STORAGE_KEY &&
+        (k.startsWith('@syncwave_') ||
+          k.startsWith('syncwave_') ||
+          k.includes('user') ||
+          k.includes('library') ||
+          k.includes('schedule') ||
+          k.includes('download') ||
+          k.includes('session') ||
+          k.includes('search') ||
+          k.includes('token'))
     );
 
     if (userKeysToDelete.length > 0) {

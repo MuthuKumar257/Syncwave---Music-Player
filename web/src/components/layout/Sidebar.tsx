@@ -62,13 +62,13 @@ const SidebarAccountCard: React.FC = () => {
       <div className="grid grid-cols-2 gap-1.5">
         <NavLink
           to="/login"
-          className="h-7 rounded-control bg-accent text-black text-[11px] font-semibold flex items-center justify-center hover:brightness-110 transition"
+          className="h-7 rounded-control lg-btn-accent text-[11px] font-semibold flex items-center justify-center"
         >
           Sign in
         </NavLink>
         <NavLink
           to="/signup"
-          className="h-7 rounded-control bg-surface-hover border border-hairline text-[11px] font-medium text-text-primary flex items-center justify-center hover:bg-surface transition"
+          className="h-7 rounded-control lg-btn-glass text-[11px] font-medium flex items-center justify-center"
         >
           Sign up
         </NavLink>
@@ -94,10 +94,10 @@ export const Sidebar: React.FC = () => {
   ];
 
   return (
-    <aside className="hidden md:flex flex-col w-60 h-full bg-surface-deepest border-r border-hairline p-4 select-none shrink-0">
+    <aside className="hidden md:flex flex-col w-60 h-full lg-chrome border-r p-4 select-none shrink-0">
       {/* Brand: Flat Wordmark with Tactile Sound Wave Mark */}
       <div className="flex items-center gap-2.5 px-2 py-3 mb-5">
-        <div className="w-8 h-8 rounded-lg bg-surface-elevated border border-hairline flex items-center justify-center">
+        <div className="w-8 h-8 rounded-lg lg-panel flex items-center justify-center">
           <Disc3 className="w-4 h-4 text-accent" />
         </div>
         <div>

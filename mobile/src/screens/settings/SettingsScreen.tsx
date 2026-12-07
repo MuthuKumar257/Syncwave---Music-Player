@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -16,7 +16,9 @@ import { RootStackParamList } from '../../navigation/types';
 import { useRecommendationStore } from '../../store/useRecommendationStore';
 import { useSearchStore } from '../../store/useSearchStore';
 import { clearAllUserData } from '../../utils/userDataCleanup';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassCardStyle } from '../../theme/glass';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 
@@ -24,6 +26,8 @@ export const SettingsScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { preferences, selectedLanguages, selectedDirectors, selectedSingers } = useRecommendationStore();
 
+  const { mode: themeMode, colors, setTheme } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [crossfadeSec, setCrossfadeSec] = useState(3);
   const [personalizationEnabled, setPersonalizationEnabled] = useState(true);
   const [historyEnabled, setHistoryEnabled] = useState(true);
@@ -70,6 +74,51 @@ export const SettingsScreen: React.FC = () => {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
+        {/* Appearance: Strict Light / Dark Mode Switcher */}
+        <View style={styles.section}>
+          <Text style={styles.sectionHeader}>Appearance</Text>
+          <View style={styles.settingCard}>
+            <View style={styles.settingTextContainer}>
+              <Text style={styles.settingTitle}>Theme Mode</Text>
+              <Text style={styles.settingSubtitle}>
+                Choose Light Mode or Dark Mode (Liquid Glass)
+              </Text>
+            </View>
+            <View style={styles.themeSegmentGroup}>
+              <TouchableOpacity
+                style={[styles.themeSegmentBtn, themeMode === 'light' && styles.themeSegmentBtnActive]}
+                onPress={() => void setTheme('light')}
+                accessibilityRole="button"
+                accessibilityState={{ selected: themeMode === 'light' }}
+              >
+                <Text
+                  style={[
+                    styles.themeSegmentText,
+                    themeMode === 'light' && styles.themeSegmentTextActive
+                  ]}
+                >
+                  Light
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.themeSegmentBtn, themeMode === 'dark' && styles.themeSegmentBtnActive]}
+                onPress={() => void setTheme('dark')}
+                accessibilityRole="button"
+                accessibilityState={{ selected: themeMode === 'dark' }}
+              >
+                <Text
+                  style={[
+                    styles.themeSegmentText,
+                    themeMode === 'dark' && styles.themeSegmentTextActive
+                  ]}
+                >
+                  Dark
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+
         {/* Onboarding Preferences Shortcuts */}
         <View style={styles.section}>
           <Text style={styles.sectionHeader}>Onboarding & Taste Profile</Text>
@@ -140,8 +189,8 @@ export const SettingsScreen: React.FC = () => {
             <Switch
               value={personalizationEnabled}
               onValueChange={setPersonalizationEnabled}
-              trackColor={{ false: Colors.surfaceRaised, true: Colors.accent }}
-              thumbColor={personalizationEnabled ? '#000000' : Colors.textTertiary}
+              trackColor={{ false: colors.surfaceRaised, true: colors.accent }}
+              thumbColor={personalizationEnabled ? colors.accentContrast : colors.textTertiary}
             />
           </View>
 
@@ -153,8 +202,8 @@ export const SettingsScreen: React.FC = () => {
             <Switch
               value={historyEnabled}
               onValueChange={setHistoryEnabled}
-              trackColor={{ false: Colors.surfaceRaised, true: Colors.accent }}
-              thumbColor={historyEnabled ? '#000000' : Colors.textTertiary}
+              trackColor={{ false: colors.surfaceRaised, true: colors.accent }}
+              thumbColor={historyEnabled ? colors.accentContrast : colors.textTertiary}
             />
           </View>
         </View>
@@ -172,25 +221,25 @@ export const SettingsScreen: React.FC = () => {
               <Text style={styles.settingTitle}>Clear Search History</Text>
               <Text style={styles.settingSubtitle}>Remove all recent search queries and cached suggestions</Text>
             </View>
-            <Text style={[styles.actionText, { color: Colors.accent }]}>Clear</Text>
+            <Text style={[styles.actionText, { color: colors.accent }]}>Clear</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.settingCard, { borderColor: Colors.error }]}
+            style={[styles.settingCard, { borderColor: colors.error }]}
             onPress={handleResetAllUserData}
             activeOpacity={0.7}
             disabled={isClearing}
           >
             <View style={styles.settingTextContainer}>
-              <Text style={[styles.settingTitle, { color: Colors.error }]}>Reset All User Data & Fresh Start</Text>
+              <Text style={[styles.settingTitle, { color: colors.error }]}>Reset All User Data & Fresh Start</Text>
               <Text style={styles.settingSubtitle}>
                 Permanently purge all playlists, favorites, history, schedules, and start fresh
               </Text>
             </View>
             {isClearing ? (
-              <ActivityIndicator size="small" color={Colors.error} />
+              <ActivityIndicator size="small" color={colors.error} />
             ) : (
-              <Text style={[styles.actionText, { color: Colors.error }]}>Reset</Text>
+              <Text style={[styles.actionText, { color: colors.error }]}>Reset</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -208,121 +257,144 @@ export const SettingsScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
-  },
-  backButton: {
-    ...Typography.body2,
-    color: Colors.accent
-  },
-  headerTitle: {
-    ...Typography.title,
-    color: Colors.textPrimary
-  },
-  headerSpacer: {
-    width: 40
-  },
-  content: {
-    padding: Spacing.xl,
-    paddingBottom: Spacing.xxxl
-  },
-  section: {
-    marginBottom: Spacing.xl
-  },
-  sectionHeader: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
-    marginBottom: Spacing.sm
-  },
-  settingCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
-    padding: Spacing.md,
-    marginBottom: Spacing.sm
-  },
-  settingTextContainer: {
-    flex: 1,
-    marginRight: Spacing.md
-  },
-  settingTitle: {
-    ...Typography.bodyMedium,
-    color: Colors.textPrimary
-  },
-  settingSubtitle: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
-    marginTop: 2
-  },
-  chevron: {
-    fontSize: 16,
-    color: Colors.textTertiary
-  },
-  actionText: {
-    ...Typography.caption,
-    fontWeight: '700',
-    fontSize: 13
-  },
-  crossfadeControls: {
-    flexDirection: 'row'
-  },
-  crossfadePill: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: Radius.tag,
-    backgroundColor: Colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    marginLeft: 4
-  },
-  activeCrossfadePill: {
-    backgroundColor: Colors.accent,
-    borderColor: Colors.accent
-  },
-  crossfadePillText: {
-    ...Typography.caption,
-    color: Colors.textTertiary
-  },
-  activeCrossfadeText: {
-    color: '#000000',
-    fontWeight: '700'
-  },
-  aboutCard: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    borderRadius: Radius.card,
-    padding: Spacing.lg,
-    marginTop: Spacing.md
-  },
-  aboutTitle: {
-    ...Typography.title,
-    color: Colors.textPrimary
-  },
-  aboutVersion: {
-    ...Typography.monoSmall,
-    color: Colors.accent,
-    marginTop: 2
-  },
-  aboutDesc: {
-    ...Typography.body2,
-    color: Colors.textTertiary,
-    marginTop: Spacing.sm,
-    lineHeight: 18
-  }
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background
+    },
+    header: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: Spacing.xl,
+      paddingVertical: Spacing.md,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.hairline
+    },
+    backButton: {
+      ...Typography.body2,
+      color: colors.accent
+    },
+    headerTitle: {
+      ...Typography.title,
+      color: colors.textPrimary
+    },
+    headerSpacer: {
+      width: 40
+    },
+    content: {
+      padding: Spacing.xl,
+      paddingBottom: Spacing.xxxl
+    },
+    section: {
+      marginBottom: Spacing.xl
+    },
+    sectionHeader: {
+      ...Typography.caption,
+      color: colors.textTertiary,
+      marginBottom: Spacing.sm
+    },
+    settingCard: {
+      ...getGlassCardStyle(colors),
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      padding: Spacing.md,
+      marginBottom: Spacing.sm
+    },
+    settingTextContainer: {
+      flex: 1,
+      marginRight: Spacing.md
+    },
+    settingTitle: {
+      ...Typography.bodyMedium,
+      color: colors.textPrimary
+    },
+    settingSubtitle: {
+      ...Typography.caption,
+      color: colors.textTertiary,
+      marginTop: 2
+    },
+    themeSegmentGroup: {
+      flexDirection: 'row',
+      backgroundColor: colors.surfaceDeepest,
+      borderRadius: Radius.control,
+      padding: 3,
+      borderWidth: 1,
+      borderColor: colors.hairline,
+      gap: 4
+    },
+    themeSegmentBtn: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: Radius.tag
+    },
+    themeSegmentBtnActive: {
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.hairlineLight
+    },
+    themeSegmentText: {
+      ...Typography.caption,
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.textTertiary
+    },
+    themeSegmentTextActive: {
+      color: colors.textPrimary
+    },
+    chevron: {
+      fontSize: 16,
+      color: colors.textTertiary
+    },
+    actionText: {
+      ...Typography.caption,
+      fontWeight: '700',
+      fontSize: 13
+    },
+    crossfadeControls: {
+      flexDirection: 'row'
+    },
+    crossfadePill: {
+      paddingHorizontal: Spacing.sm,
+      paddingVertical: 4,
+      borderRadius: Radius.tag,
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.hairline,
+      marginLeft: 4
+    },
+    activeCrossfadePill: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent
+    },
+    crossfadePillText: {
+      ...Typography.caption,
+      color: colors.textTertiary
+    },
+    activeCrossfadeText: {
+      color: colors.accentContrast,
+      fontWeight: '700'
+    },
+    aboutCard: {
+      ...getGlassCardStyle(colors),
+      padding: Spacing.lg,
+      marginTop: Spacing.md
+    },
+    aboutTitle: {
+      ...Typography.title,
+      color: colors.textPrimary
+    },
+    aboutVersion: {
+      ...Typography.monoSmall,
+      color: colors.accent,
+      marginTop: 2
+    },
+    aboutDesc: {
+      ...Typography.body2,
+      color: colors.textTertiary,
+      marginTop: Spacing.sm,
+      lineHeight: 18
+    }
+  });

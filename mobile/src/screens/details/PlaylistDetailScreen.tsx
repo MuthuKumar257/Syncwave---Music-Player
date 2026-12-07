@@ -25,7 +25,10 @@ import { searchApi } from '../../api/searchApi';
 import { TrackCard } from '../../components/cards/TrackCard';
 import { MiniPlayer } from '../../components/player/MiniPlayer';
 import { PlaylistOptionsMenuModal } from '../../components/common/PlaylistOptionsMenuModal';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassCardStyle, getGlassInputStyle, getGlassPanelStyle, getGlassShadow } from '../../theme/glass';
+import { useThemedStyles } from '../../theme/useThemedStyles';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -127,6 +130,8 @@ type CatalogueCategory = 'ALL' | 'FAVORITES' | 'DEVICE' | 'RECOMMENDED';
 export const PlaylistDetailScreen: React.FC = () => {
   const route = useRoute<PlaylistDetailRouteProp>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { playlistId } = route.params;
 
   const {
@@ -440,7 +445,7 @@ export const PlaylistDetailScreen: React.FC = () => {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={Colors.accent} />
+          <ActivityIndicator size="large" color={colors.accent} />
           <Text style={styles.loadingText}>Loading playlist...</Text>
         </View>
       </SafeAreaView>
@@ -477,7 +482,7 @@ export const PlaylistDetailScreen: React.FC = () => {
               <Text style={styles.actionBtnText}>↻ Retry</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.actionBtn, { backgroundColor: Colors.surfaceRaised }]}
+              style={[styles.actionBtn, { backgroundColor: colors.surfaceRaised }]}
               onPress={() => navigation.goBack()}
               activeOpacity={0.8}
             >
@@ -728,7 +733,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                 value={editName}
                 onChangeText={setEditName}
                 placeholder="Playlist name..."
-                placeholderTextColor={Colors.textTertiary}
+                placeholderTextColor={colors.textTertiary}
               />
 
               <Text style={styles.fieldLabel}>Description (Optional)</Text>
@@ -737,7 +742,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                 value={editDescription}
                 onChangeText={setEditDescription}
                 placeholder="What's the vibe of this playlist?"
-                placeholderTextColor={Colors.textTertiary}
+                placeholderTextColor={colors.textTertiary}
                 multiline
               />
 
@@ -766,7 +771,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                 value={customArtworkUrl}
                 onChangeText={setCustomArtworkUrl}
                 placeholder="https://example.com/artwork.jpg"
-                placeholderTextColor={Colors.textTertiary}
+                placeholderTextColor={colors.textTertiary}
               />
 
               <Text style={styles.fieldLabel}>Songs ({editDraftTracks.length})</Text>
@@ -856,7 +861,7 @@ export const PlaylistDetailScreen: React.FC = () => {
             <TextInput
               style={styles.searchInput}
               placeholder="Search by title, singer, director, language..."
-              placeholderTextColor={Colors.textTertiary}
+              placeholderTextColor={colors.textTertiary}
               value={songSearchQuery}
               onChangeText={setSongSearchQuery}
               autoFocus
@@ -864,7 +869,7 @@ export const PlaylistDetailScreen: React.FC = () => {
             {isSearchingOnline && (
               <ActivityIndicator
                 size="small"
-                color={Colors.accent}
+                color={colors.accent}
                 style={styles.searchIndicator}
               />
             )}
@@ -1014,77 +1019,76 @@ export const PlaylistDetailScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
     flex: 1,
-    backgroundColor: Colors.background
+    backgroundColor: colors.background
   },
   loadingContainer: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
     gap: Spacing.sm
   },
   loadingText: {
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontSize: 14
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.glassChrome
   },
   backBtn: {
     width: 40,
     height: 40,
-    justifyContent: 'center',
-    alignItems: 'center'
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const
   },
   backText: {
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: 32,
     lineHeight: 34
   },
   headerTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: Colors.textPrimary,
+    fontWeight: '700' as const,
+    color: colors.textPrimary,
     flex: 1,
-    textAlign: 'center',
+    textAlign: 'center' as const,
     paddingHorizontal: Spacing.sm
   },
   headerRightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 8
   },
   editBtn: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: Radius.full,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline
+    ...getGlassCardStyle(colors),
   },
   editBtnText: {
-    color: Colors.accent,
+    color: colors.accent,
     fontSize: 13,
-    fontWeight: '600'
+    fontWeight: '600' as const
   },
   moreOptionsBtn: {
     width: 32,
     height: 32,
-    justifyContent: 'center',
-    alignItems: 'center'
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const
   },
   moreOptionsText: {
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: 20,
-    fontWeight: '700'
+    fontWeight: '700' as const
   },
   scrollContent: {
     paddingHorizontal: Spacing.md,
@@ -1092,80 +1096,77 @@ const styles = StyleSheet.create({
     paddingBottom: 110
   },
   heroSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 16,
     marginBottom: Spacing.lg,
-    backgroundColor: Colors.surface,
+    ...getGlassPanelStyle(colors),
     padding: Spacing.md,
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    borderColor: Colors.hairline
+    borderRadius: Radius.panel,
   },
   heroArtwork: {
     width: 90,
     height: 90,
     borderRadius: Radius.md,
-    backgroundColor: Colors.surfaceRaised
+    backgroundColor: colors.surfaceRaised
   },
   heroDetails: {
     flex: 1
   },
   playlistTitle: {
     fontSize: 20,
-    fontWeight: '700',
-    color: Colors.textPrimary,
+    fontWeight: '700' as const,
+    color: colors.textPrimary,
     marginBottom: 4
   },
   playlistDescription: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginBottom: 6,
     lineHeight: 16
   },
   playlistDescriptionPlaceholder: {
     fontSize: 12,
-    color: Colors.textTertiary,
-    fontStyle: 'italic',
+    color: colors.textTertiary,
+    fontStyle: 'italic' as const,
     marginBottom: 6
   },
   playlistMeta: {
     fontSize: 12,
-    color: Colors.textTertiary,
-    fontWeight: '500'
+    color: colors.textTertiary,
+    fontWeight: '500' as const
   },
   actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    flexWrap: 'wrap' as const,
     gap: 8,
     marginBottom: Spacing.lg
   },
   primaryPlayBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.accent,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    backgroundColor: colors.accent,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: Radius.full,
-    gap: 6
+    gap: 6,
+    ...getGlassShadow(colors, false)
   },
   playIcon: {
-    color: '#000',
+    color: colors.accentContrast,
     fontSize: 13,
-    fontWeight: '700'
+    fontWeight: '700' as const
   },
   primaryPlayText: {
-    color: '#000',
+    color: colors.accentContrast,
     fontSize: 13,
-    fontWeight: '700'
+    fontWeight: '700' as const
   },
   secondaryActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    ...getGlassCardStyle(colors),
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: Radius.full,
@@ -1173,83 +1174,83 @@ const styles = StyleSheet.create({
   },
   secondaryActionIcon: {
     fontSize: 13,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   secondaryActionText: {
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     fontSize: 12,
-    fontWeight: '600'
+    fontWeight: '600' as const
   },
   addSongsPillBtn: {
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: Radius.full,
-    backgroundColor: Colors.surfaceRaised,
+    backgroundColor: colors.accentMuted,
     borderWidth: 1,
-    borderColor: Colors.accent
+    borderColor: colors.accent
   },
   addSongsPillText: {
-    color: Colors.accent,
+    color: colors.accent,
     fontSize: 12,
-    fontWeight: '700'
+    fontWeight: '700' as const
   },
   disabledBtn: {
     opacity: 0.5
   },
   listHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     marginBottom: Spacing.sm
   },
   listHeaderTitle: {
     fontSize: 14,
-    fontWeight: '700',
-    color: Colors.textSecondary,
+    fontWeight: '700' as const,
+    color: colors.textSecondary,
     letterSpacing: 0.5
   },
   listHeaderSub: {
     fontSize: 11,
-    color: Colors.textTertiary
+    color: colors.textTertiary
   },
   trackRowWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     marginBottom: 4
   },
   trackCardContainer: {
     flex: 1
   },
   reorderControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     gap: 4,
     paddingLeft: 6
   },
   reorderBtn: {
     padding: 6,
     borderRadius: Radius.control,
-    backgroundColor: Colors.surface
+    ...getGlassCardStyle(colors),
   },
   reorderBtnDisabled: {
     opacity: 0.2
   },
   reorderArrow: {
     fontSize: 10,
-    color: Colors.textSecondary
+    color: colors.textSecondary
   },
   removeBtn: {
     padding: 6,
     borderRadius: Radius.control,
-    backgroundColor: Colors.surface
+    ...getGlassCardStyle(colors),
   },
   removeIcon: {
     fontSize: 11,
-    color: Colors.error
+    color: colors.error
   },
   emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     paddingVertical: Spacing.xl,
     paddingHorizontal: Spacing.lg
   },
@@ -1259,78 +1260,77 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 18,
-    fontWeight: '700',
-    color: Colors.textPrimary,
+    fontWeight: '700' as const,
+    color: colors.textPrimary,
     marginBottom: 6
   },
   emptySubtitle: {
     fontSize: 13,
-    color: Colors.textSecondary,
-    textAlign: 'center',
+    color: colors.textSecondary,
+    textAlign: 'center' as const,
     lineHeight: 18,
     marginBottom: Spacing.md
   },
   actionBtn: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     paddingHorizontal: 18,
     paddingVertical: 10,
-    borderRadius: Radius.full
+    borderRadius: Radius.full,
+    ...getGlassShadow(colors, false)
   },
   actionBtnText: {
-    color: '#000',
-    fontWeight: '700',
+    color: colors.accentContrast,
+    fontWeight: '700' as const,
     fontSize: 13
   },
   deleteLink: {
-    alignSelf: 'center',
+    alignSelf: 'center' as const,
     paddingVertical: Spacing.lg,
     marginTop: Spacing.md
   },
   deleteLinkText: {
-    color: Colors.error,
+    color: colors.error,
     fontSize: 13,
-    fontWeight: '600'
+    fontWeight: '600' as const
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: colors.scrim,
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
     padding: Spacing.lg
   },
   dismissOverlay: {
     ...StyleSheet.absoluteFillObject
   },
   optionsCard: {
-    width: '100%',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.card,
+    width: '100%' as const,
+    ...getGlassPanelStyle(colors),
+    borderRadius: Radius.panel,
     padding: Spacing.lg,
-    borderWidth: 1,
-    borderColor: Colors.hairline
   },
   optionsHeader: {
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
     paddingBottom: Spacing.sm,
     marginBottom: Spacing.sm
   },
   optionsTitle: {
     fontSize: 18,
-    fontWeight: '700',
-    color: Colors.textPrimary
+    fontWeight: '700' as const,
+    color: colors.textPrimary
   },
   optionsSub: {
     fontSize: 12,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   optionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
     gap: 12
   },
   optionIcon: {
@@ -1338,56 +1338,52 @@ const styles = StyleSheet.create({
   },
   optionLabel: {
     fontSize: 14,
-    fontWeight: '600',
-    color: Colors.textPrimary
+    fontWeight: '600' as const,
+    color: colors.textPrimary
   },
   optionsCancelBtn: {
     marginTop: Spacing.md,
     paddingVertical: 10,
-    alignItems: 'center'
+    alignItems: 'center' as const
   },
   optionsCancelText: {
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontSize: 14,
-    fontWeight: '600'
+    fontWeight: '600' as const
   },
   modalCard: {
-    width: '100%',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.card,
+    width: '100%' as const,
+    ...getGlassPanelStyle(colors),
+    borderRadius: Radius.panel,
     padding: Spacing.lg,
-    borderWidth: 1,
-    borderColor: Colors.hairline
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: '700',
-    color: Colors.textPrimary
+    fontWeight: '700' as const,
+    color: colors.textPrimary
   },
   modalSub: {
     fontSize: 12,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   fieldLabel: {
     fontSize: 12,
-    fontWeight: '600',
-    color: Colors.textSecondary,
+    fontWeight: '600' as const,
+    color: colors.textSecondary,
     marginBottom: 4,
     marginTop: 8
   },
   modalInput: {
-    backgroundColor: Colors.surfaceRaised,
+    ...getGlassInputStyle(colors),
     borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 14
   },
   artworkPresetsRow: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     gap: 8,
     marginTop: 6,
     marginBottom: Spacing.sm
@@ -1396,20 +1392,20 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: Radius.control,
-    overflow: 'hidden',
+    overflow: 'hidden' as const,
     borderWidth: 2,
     borderColor: 'transparent'
   },
   presetThumbSelected: {
-    borderColor: Colors.accent
+    borderColor: colors.accent
   },
   presetThumb: {
-    width: '100%',
-    height: '100%'
+    width: '100%' as const,
+    height: '100%' as const
   },
   modalButtonsRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
+    flexDirection: 'row' as const,
+    justifyContent: 'flex-end' as const,
     gap: 12,
     marginTop: Spacing.md
   },
@@ -1418,70 +1414,68 @@ const styles = StyleSheet.create({
     paddingVertical: 10
   },
   modalCancelText: {
-    color: Colors.textSecondary,
-    fontWeight: '600',
+    color: colors.textSecondary,
+    fontWeight: '600' as const,
     fontSize: 14
   },
   modalSaveBtn: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     paddingHorizontal: 18,
     paddingVertical: 10,
-    borderRadius: Radius.full
+    borderRadius: Radius.full,
+    ...getGlassShadow(colors, false)
   },
   modalSaveText: {
-    color: '#000',
-    fontWeight: '700',
+    color: colors.accentContrast,
+    fontWeight: '700' as const,
     fontSize: 14
   },
   modalContainer: {
     flex: 1,
-    backgroundColor: Colors.background
+    backgroundColor: colors.background
   },
   addSongsHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.glassChrome
   },
   closeModalBtn: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    backgroundColor: Colors.surfaceRaised,
+    ...getGlassCardStyle(colors),
     borderRadius: Radius.full,
-    borderWidth: 1,
-    borderColor: Colors.hairline
   },
   closeModalText: {
-    color: Colors.textSecondary,
-    fontWeight: '600',
+    color: colors.textSecondary,
+    fontWeight: '600' as const,
     fontSize: 12
   },
   searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm
   },
   searchInput: {
     flex: 1,
-    backgroundColor: Colors.surface,
+    ...getGlassInputStyle(colors),
     borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14
   },
   searchIndicator: {
-    position: 'absolute',
+    position: 'absolute' as const,
     right: 26
   },
   categoriesRow: {
-    flexDirection: 'row',
+    flexDirection: 'row' as const,
     paddingHorizontal: Spacing.md,
     gap: 8,
     marginBottom: Spacing.sm
@@ -1490,55 +1484,53 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: Radius.full,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline
+    ...getGlassCardStyle(colors),
   },
   categoryChipActive: {
-    backgroundColor: Colors.surfaceRaised,
-    borderColor: Colors.accent
+    backgroundColor: colors.accentMuted,
+    borderColor: colors.accent
   },
   categoryChipText: {
     fontSize: 12,
-    color: Colors.textSecondary,
-    fontWeight: '500'
+    color: colors.textSecondary,
+    fontWeight: '500' as const
   },
   categoryChipTextActive: {
-    color: Colors.accent,
-    fontWeight: '700'
+    color: colors.accent,
+    fontWeight: '700' as const
   },
   selectionHelpersRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: Spacing.md,
     paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline
   },
   selectionCountText: {
     fontSize: 12,
-    color: Colors.textTertiary,
-    fontWeight: '500'
+    color: colors.textTertiary,
+    fontWeight: '500' as const
   },
   clearSelectionText: {
     fontSize: 12,
-    color: Colors.accent,
-    fontWeight: '600'
+    color: colors.accent,
+    fontWeight: '600' as const
   },
   addSongsList: {
     paddingHorizontal: Spacing.md,
     paddingBottom: 90
   },
   candidateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline
   },
   candidateRowSelected: {
-    backgroundColor: 'rgba(245, 158, 11, 0.08)'
+    backgroundColor: colors.accentMuted
   },
   candidateRowDisabled: {
     opacity: 0.6
@@ -1548,29 +1540,29 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 4,
     borderWidth: 1.5,
-    borderColor: Colors.textTertiary,
-    justifyContent: 'center',
-    alignItems: 'center',
+    borderColor: colors.textTertiary,
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
     marginRight: 10
   },
   checkboxActive: {
-    backgroundColor: Colors.accent,
-    borderColor: Colors.accent
+    backgroundColor: colors.accent,
+    borderColor: colors.accent
   },
   checkboxDisabled: {
-    backgroundColor: Colors.surfaceRaised,
-    borderColor: Colors.hairline
+    backgroundColor: colors.surfaceRaised,
+    borderColor: colors.hairline
   },
   checkboxText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#000'
+    fontWeight: '700' as const,
+    color: colors.accentContrast
   },
   candidateArtwork: {
     width: 44,
     height: 44,
     borderRadius: Radius.control,
-    backgroundColor: Colors.surfaceRaised,
+    backgroundColor: colors.surfaceRaised,
     marginRight: 10
   },
   candidateMeta: {
@@ -1578,60 +1570,61 @@ const styles = StyleSheet.create({
   },
   candidateTitle: {
     fontSize: 14,
-    fontWeight: '600',
-    color: Colors.textPrimary
+    fontWeight: '600' as const,
+    color: colors.textPrimary
   },
   candidateArtist: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2
   },
   addedBadge: {
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: Radius.full,
-    backgroundColor: Colors.surfaceRaised
+    backgroundColor: colors.surfaceRaised
   },
   addedBadgeText: {
     fontSize: 11,
-    color: Colors.textTertiary,
-    fontWeight: '600'
+    color: colors.textTertiary,
+    fontWeight: '600' as const
   },
   quickAddBtn: {
     width: 32,
     height: 32,
     borderRadius: Radius.full,
-    backgroundColor: Colors.surfaceRaised,
+    backgroundColor: colors.accentMuted,
     borderWidth: 1,
-    borderColor: Colors.accent,
-    justifyContent: 'center',
-    alignItems: 'center'
+    borderColor: colors.accent,
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const
   },
   quickAddText: {
-    color: Colors.accent,
+    color: colors.accent,
     fontSize: 14,
-    fontWeight: '700'
+    fontWeight: '700' as const
   },
   bottomBar: {
-    position: 'absolute',
+    position: 'absolute' as const,
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: Colors.surface,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: Colors.hairline
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.hairline,
+    backgroundColor: colors.glassChrome
   },
   addSelectedBtn: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     paddingVertical: 12,
     borderRadius: Radius.full,
-    alignItems: 'center'
+    alignItems: 'center' as const,
+    ...getGlassShadow(colors, false)
   },
   addSelectedBtnText: {
-    color: '#000',
+    color: colors.accentContrast,
     fontSize: 14,
-    fontWeight: '700'
+    fontWeight: '700' as const
   }
 });

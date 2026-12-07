@@ -14,7 +14,10 @@ import { MobilePlaylist, useLibraryStore } from '../../store/useLibraryStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { sharePlaylist } from '../../utils/shareUtils';
-import { Colors } from '../../theme/colors';
+import { useTheme } from '../../store/useThemeStore';
+import { ThemeColors } from '../../theme/tokens';
+import { useThemedStyles } from '../../theme/useThemedStyles';
+import { getGlassModalStyle } from '../../theme/glass';
 import { Radius, Spacing } from '../../theme/spacing';
 
 export const PLAYLIST_MENU_OPTIONS = [
@@ -38,6 +41,8 @@ export const PlaylistOptionsMenuModal: React.FC<PlaylistOptionsMenuModalProps> =
   onClose,
   onRequireAuth
 }) => {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { playTrack, playTracksNextInQueue, addTracksToQueue } = usePlayerStore();
   const { fetchPlaylistDetails, addTracksToFavorites } = useLibraryStore();
   const { isAuthenticated } = useAuthStore();
@@ -194,7 +199,7 @@ export const PlaylistOptionsMenuModal: React.FC<PlaylistOptionsMenuModalProps> =
                 {trackCount} song{trackCount === 1 ? '' : 's'}
               </Text>
             </View>
-            {isBusy && <ActivityIndicator size="small" color={Colors.accent} />}
+            {isBusy && <ActivityIndicator size="small" color={colors.accent} />}
           </View>
 
           <TouchableOpacity
@@ -233,7 +238,7 @@ export const PlaylistOptionsMenuModal: React.FC<PlaylistOptionsMenuModalProps> =
             disabled={isBusy}
             activeOpacity={0.7}
           >
-            <Text style={[styles.optionIcon, { color: Colors.accent }]}>♥</Text>
+            <Text style={[styles.optionIcon, { color: colors.accent }]}>♥</Text>
             <Text style={styles.optionLabel}>Add to Liked Songs</Text>
           </TouchableOpacity>
 
@@ -256,10 +261,10 @@ export const PlaylistOptionsMenuModal: React.FC<PlaylistOptionsMenuModalProps> =
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.72)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.lg
@@ -268,19 +273,16 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject
   },
   card: {
+    ...getGlassModalStyle(colors),
     width: '100%',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.card,
-    padding: Spacing.lg,
-    borderWidth: 1,
-    borderColor: Colors.hairline
+    padding: Spacing.lg
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline,
+    borderBottomColor: colors.hairline,
     paddingBottom: Spacing.sm,
     marginBottom: Spacing.xs
   },
@@ -288,7 +290,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: Radius.control,
-    backgroundColor: Colors.surfaceRaised
+    backgroundColor: colors.surfaceRaised
   },
   headerInfo: {
     flex: 1
@@ -296,11 +298,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 16,
     fontWeight: '700',
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   subtitle: {
     fontSize: 12,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 2
   },
   optionRow: {
@@ -308,7 +310,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 13,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline,
+    borderBottomColor: colors.hairline,
     gap: 12
   },
   lastOptionRow: {
@@ -316,25 +318,25 @@ const styles = StyleSheet.create({
   },
   optionIcon: {
     fontSize: 16,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     width: 22,
     textAlign: 'center'
   },
   optionLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   cancelBtn: {
     marginTop: Spacing.sm,
     paddingVertical: 10,
     alignItems: 'center',
     borderTopWidth: 1,
-    borderTopColor: Colors.hairline
+    borderTopColor: colors.hairline
   },
   cancelText: {
-    color: Colors.textSecondary,
+    color: colors.textSecondary,
     fontSize: 14,
     fontWeight: '600'
   }
-});
+} as const);

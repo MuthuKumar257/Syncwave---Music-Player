@@ -13,7 +13,9 @@ import { RootStackParamList } from '../../navigation/types';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { TrackCard } from '../../components/cards/TrackCard';
 import { MiniPlayer } from '../../components/player/MiniPlayer';
-import { Colors } from '../../theme/colors';
+import { ThemeColors } from '../../theme/tokens';
+import { getGlassCardStyle, getGlassShadow } from '../../theme/glass';
+import { useThemedStyles } from '../../theme/useThemedStyles';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { useBottomBarOffset, useResponsiveMetrics } from '../../utils/responsive';
@@ -23,6 +25,7 @@ type MovieDetailRouteProp = RouteProp<RootStackParamList, 'MovieDetail'>;
 export const MovieDetailScreen: React.FC = () => {
   const route = useRoute<MovieDetailRouteProp>();
   const navigation = useNavigation();
+  const styles = useThemedStyles(createStyles);
   const { movie } = route.params;
   const { playTrack } = usePlayerStore();
   const bottomOffset = useBottomBarOffset({ isTabScreen: false });
@@ -90,29 +93,30 @@ export const MovieDetailScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => ({
   container: {
     flex: 1,
-    backgroundColor: Colors.background
+    backgroundColor: colors.background
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    alignItems: 'center' as const,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.hairline
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+    backgroundColor: colors.glassChrome
   },
   backButton: {
     ...Typography.body2,
-    color: Colors.accent
+    color: colors.accent
   },
   headerTitle: {
     ...Typography.title,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     flex: 1,
-    textAlign: 'center'
+    textAlign: 'center' as const
   },
   headerSpacer: {
     width: 40
@@ -122,17 +126,17 @@ const styles = StyleSheet.create({
     paddingBottom: 80
   },
   heroSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
     marginBottom: Spacing.xxl
   },
   artwork: {
     width: 120,
     height: 120,
     borderRadius: Radius.card,
-    backgroundColor: Colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: Colors.hairline
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline
   },
   heroDetails: {
     flex: 1,
@@ -140,24 +144,22 @@ const styles = StyleSheet.create({
   },
   movieName: {
     ...Typography.h2,
-    color: Colors.textPrimary
+    color: colors.textPrimary
   },
   composer: {
     ...Typography.body2,
-    color: Colors.textTertiary,
+    color: colors.textTertiary,
     marginTop: 4
   },
   tagRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
     marginTop: Spacing.sm
   },
   tag: {
     ...Typography.monoSmall,
-    color: Colors.textSecondary,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.hairline,
+    color: colors.textSecondary,
+    ...getGlassCardStyle(colors),
     borderRadius: Radius.tag,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -165,22 +167,23 @@ const styles = StyleSheet.create({
     marginBottom: 4
   },
   playAllButton: {
-    backgroundColor: Colors.accent,
+    backgroundColor: colors.accent,
     borderRadius: Radius.control,
     paddingVertical: 8,
     paddingHorizontal: Spacing.md,
-    alignSelf: 'flex-start',
-    marginTop: Spacing.md
+    alignSelf: 'flex-start' as const,
+    marginTop: Spacing.md,
+    ...getGlassShadow(colors, false)
   },
   playAllText: {
     ...Typography.caption,
-    fontWeight: '700',
-    color: '#000000'
+    fontWeight: '700' as const,
+    color: colors.accentContrast
   },
   tracksSection: {},
   sectionTitle: {
     ...Typography.bodyMedium,
-    color: Colors.textPrimary,
+    color: colors.textPrimary,
     marginBottom: Spacing.md
   },
   footerSpacing: {
